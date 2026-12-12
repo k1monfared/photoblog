@@ -101,12 +101,38 @@
     });
   }
 
+  // Read a JSON file as it is on main right now. raw.githubusercontent.com is
+  // cached for about 5 minutes, so reading from it right after a save returns
+  // the old file, and a second edit can then overwrite the first one.
   function ghFetchRaw(path) {
-    return fetch(RAW + path).then(function (r) { return r.ok ? r.json() : null; });
+    if (!getToken()) {
+      return fetch(RAW + path).then(function (r) { return r.ok ? r.json() : null; });
+    }
+    return fetch(API + '/repos/' + REPO + '/contents/' + path + '?ref=main', {
+      headers: { 'Authorization': 'Bearer ' + getToken(), 'Accept': 'application/vnd.github.raw+json' },
+      cache: 'no-store',
+    }).then(function (r) { return r.ok ? r.json() : null; });
+  }
+
+  // Blob SHAs of every file in a folder, from one tree listing. Looking files
+  // up one at a time through the contents API downloads each whole image.
+  var dirShaCache = {};
+  function ghDirShas(dir) {
+    if (!dirShaCache[dir]) {
+      dirShaCache[dir] = ghRequest('/repos/' + REPO + '/git/trees/main:' + dir).then(function (t) {
+        var map = {};
+        (t.tree || []).forEach(function (e) { if (e.type === 'blob') map[e.path] = e.sha; });
+        return map;
+      }).catch(function (err) { delete dirShaCache[dir]; throw err; });
+    }
+    return dirShaCache[dir];
   }
 
   function ghGetFileSha(path) {
-    return ghRequest('/repos/' + REPO + '/contents/' + path).then(function (d) { return d.sha; }).catch(function () { return null; });
+    var cut = path.lastIndexOf('/');
+    return ghDirShas(path.slice(0, cut)).then(function (map) {
+      return map[path.slice(cut + 1)] || null;
+    }).catch(function () { return null; });
   }
 
   function ghCreateCommit(files, message) {
@@ -118,28 +144,33 @@
       })
       .then(function (commit) {
         baseTreeSha = commit.tree.sha;
-        // Create blobs
+        // Create blobs, a few at a time (one by one is slow for multi-photo posts)
         var treeItems = [];
-        var chain = Promise.resolve();
+        var uploads = [];
         files.forEach(function (file) {
-          chain = chain.then(function () {
-            if (file.sha === null) {
-              treeItems.push({ path: file.path, mode: '100644', type: 'blob', sha: null });
-              return;
-            }
-            if (file.blobSha) {
-              treeItems.push({ path: file.path, mode: '100644', type: 'blob', sha: file.blobSha });
-              return;
-            }
-            return ghRequest('/repos/' + REPO + '/git/blobs', {
-              method: 'POST',
-              body: JSON.stringify({ content: file.content, encoding: file.encoding || 'utf-8' }),
-            }).then(function (blob) {
-              treeItems.push({ path: file.path, mode: '100644', type: 'blob', sha: blob.sha });
-            });
-          });
+          if (file.sha === null) {
+            treeItems.push({ path: file.path, mode: '100644', type: 'blob', sha: null });
+          } else if (file.blobSha) {
+            treeItems.push({ path: file.path, mode: '100644', type: 'blob', sha: file.blobSha });
+          } else {
+            uploads.push(file);
+          }
         });
-        return chain.then(function () { return treeItems; });
+        var next = 0;
+        function worker() {
+          if (next >= uploads.length) return Promise.resolve();
+          var file = uploads[next++];
+          return ghRequest('/repos/' + REPO + '/git/blobs', {
+            method: 'POST',
+            body: JSON.stringify({ content: file.content, encoding: file.encoding || 'utf-8' }),
+          }).then(function (blob) {
+            treeItems.push({ path: file.path, mode: '100644', type: 'blob', sha: blob.sha });
+            return worker();
+          });
+        }
+        var workers = [];
+        for (var w = 0; w < Math.min(4, uploads.length); w++) workers.push(worker());
+        return Promise.all(workers).then(function () { return treeItems; });
       })
       .then(function (treeItems) {
         return ghRequest('/repos/' + REPO + '/git/trees', {
@@ -157,7 +188,7 @@
         return ghRequest('/repos/' + REPO + '/git/refs/heads/main', {
           method: 'PATCH',
           body: JSON.stringify({ sha: commit.sha }),
-        }).then(function () { return commit; });
+        }).then(function () { dirShaCache = {}; return commit; });
       });
   }
 
@@ -1209,16 +1240,20 @@
           btn.textContent = '...';
           ghFetchRaw('metadata/' + slug + '.json').then(function (post) {
             var files = [];
-            (post.photos || []).forEach(function (photo) {
-              if (photo.web) {
-                files.push({ path: photo.web, sha: null });
-                var thumbName = photo.web.split('/').pop().replace(/\.\w+$/, '.png');
-                files.push({ path: 'files/thumbs/' + thumbName, sha: null });
-              }
+            // Grid images (files/thumbs/) are made at build time and never
+            // committed, so there is nothing to delete for them here.
+            var paths = [];
+            (post.photos || []).forEach(function (photo) { if (photo.web) paths.push(photo.web); });
+            paths.push('metadata/' + slug + '.json');
+            paths.push('posts/' + slug + '.md');
+            // Only delete files that exist: a soft-deleted post has no markdown.
+            return Promise.all(paths.map(function (path) {
+              return ghGetFileSha(path).then(function (sha) {
+                if (sha) files.push({ path: path, sha: null });
+              });
+            })).then(function () {
+              return ghCreateCommitWithRetry(files, 'Purge: ' + slug);
             });
-            files.push({ path: 'metadata/' + slug + '.json', sha: null });
-            files.push({ path: 'posts/' + slug + '.md', sha: null });
-            return ghCreateCommitWithRetry(files, 'Purge: ' + slug);
           }).then(function () { item.remove(); })
           .catch(function (err) { alert('Error: ' + err.message); btn.disabled = false; btn.textContent = 'Purge'; });
         });

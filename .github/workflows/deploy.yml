@@ -1,7 +1,15 @@
 name: Deploy Photoblog
 
+# Builds on every push, so a branch can be checked before it is merged.
+# Only main is uploaded and deployed to GitHub Pages.
 on:
   push:
+    paths-ignore:
+      - 'README.md'
+      - 'todo.md'
+      - 'docs/**'
+      - 'deprecated/**'
+      - '.githooks/**'
   workflow_dispatch:
 
 permissions:
@@ -14,11 +22,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-and-deploy:
+  build:
     runs-on: ubuntu-latest
     steps:
+      # Only the folders the build reads. original_photos/ (about 160 MB) is
+      # input for the local pre-commit hook and is never used here.
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts
+            templates
+            static
+            posts
+            metadata
+            comments
+            files/photoblog
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -30,37 +49,21 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      - name: Restore build cache
+      # The grid shows small copies of each post's first photo. They are made
+      # at build time; the manifest in this cache lets the build skip every
+      # one it has made before, so only new photos cost time.
+      - name: Restore grid image cache
         uses: actions/cache@v4
         with:
-          path: |
-            _site
-            .build_cache.json
-            .build_tools_hash
-          key: photoblog-build-${{ hashFiles('scripts/build.py', 'templates/**', 'static/**') }}-${{ hashFiles('posts/*.md') }}
+          path: files/thumbs
+          key: grid-images-v1-${{ hashFiles('files/photoblog/**') }}
           restore-keys: |
-            photoblog-build-${{ hashFiles('scripts/build.py', 'templates/**', 'static/**') }}-
-            photoblog-build-
+            grid-images-v1-
 
-      - name: Force full rebuild only if build tools/templates changed
-        run: |
-          TOOLS_HASH="${{ hashFiles('scripts/build.py', 'templates/**', 'static/**') }}"
-          if [ -f .build_tools_hash ] && [ "$(cat .build_tools_hash)" = "$TOOLS_HASH" ]; then
-            echo "Build tools unchanged, incremental build"
-          else
-            echo "Build tools changed, forcing full rebuild"
-            rm -f .build_cache.json
-          fi
-          echo "$TOOLS_HASH" > .build_tools_hash
-
+      # A full build of the pages takes a few seconds, so the site itself is
+      # not cached: caching about 200 MB of output cost more than it saved.
       - name: Build photoblog
         run: python scripts/build.py
-
-      - name: Setup Pages
-        if: github.ref == 'refs/heads/main'
-        uses: actions/configure-pages@v5
-        with:
-          enablement: true
 
       - name: Upload artifact
         if: github.ref == 'refs/heads/main'
@@ -68,7 +71,19 @@ jobs:
         with:
           path: _site
 
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
       - name: Deploy to GitHub Pages
-        if: github.ref == 'refs/heads/main'
         id: deployment
         uses: actions/deploy-pages@v4

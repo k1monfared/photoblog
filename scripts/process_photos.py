@@ -232,7 +232,12 @@ def process_new():
         remaining = []
         for photo in photos:
             orig = photo.get("original", "")
-            if orig and not (ORIGINAL_DIR / orig).exists():
+            # Only photos that came through original_photos/ (named by the
+            # convention) can be "removed" by deleting their original. Posts
+            # added from the online or local editor keep the camera's file
+            # name here, and that file was never in original_photos/.
+            if (orig and parse_original_filename(orig)
+                    and not (ORIGINAL_DIR / orig).exists()):
                 # Original is gone, clean up
                 web_path = BLOG_DIR / photo.get("web", "")
                 if web_path.exists():

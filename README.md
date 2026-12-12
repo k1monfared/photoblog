@@ -10,7 +10,7 @@ A static photo blog built with Python. Instagram-style grid and feed views with 
 posts/              Markdown posts (auto-generated from metadata JSON)
 metadata/           Post metadata JSON (single source of truth)
 files/photoblog/    Processed web images (max 1200x1600, JPEG)
-files/thumbs/       Grid thumbnails (80px height, PNG)
+files/thumbs/       Grid images, made at build time (600px short side, JPEG, not committed)
 original_photos/    Drop new photos here (see naming convention below)
 templates/          HTML templates (base, post, index, tag)
 static/             CSS and JavaScript

@@ -21,7 +21,8 @@ try:
 except ImportError:
     HAS_PIL = False
 
-THUMB_HEIGHT = 80  # px, fixed height for thumbnails
+GRID_SHORT_SIDE = 600  # px, shorter side of grid images (cells are square crops)
+GRID_JPEG_QUALITY = 75
 THUMB_DIR_NAME = "thumbs"
 
 # --- Config ---
@@ -63,22 +64,35 @@ def parse_filename(filename):
     return date, slug, f"{date_str[:8]}-{slug}"
 
 
-def generate_thumbnail(src_path, thumb_path, height=THUMB_HEIGHT):
-    """Generate a small PNG thumbnail with fixed height, preserving aspect ratio."""
+def file_digest(path):
+    """Hash of a file's bytes, so a cached grid image is reused only for the same source."""
+    return hashlib.md5(path.read_bytes()).hexdigest()
+
+
+def generate_grid_image(src_path, thumb_path, manifest, short_side=GRID_SHORT_SIDE):
+    """Make a small JPEG for the grid view, so the grid doesn't load full-size photos.
+
+    The manifest maps each grid image to the hash of its source, so the check
+    works on CI too (a fresh checkout gives every file a new mtime).
+    """
     if not HAS_PIL:
         return False
-    if thumb_path.exists():
-        # Only regenerate if source is newer
-        if thumb_path.stat().st_mtime >= src_path.stat().st_mtime:
-            return True
+    key = thumb_path.name
+    digest = file_digest(src_path)
+    if thumb_path.exists() and manifest.get(key) == digest:
+        return True
     try:
         with Image.open(src_path) as img:
-            ratio = height / img.height
-            width = int(img.width * ratio)
-            img = img.resize((width, height), Image.LANCZOS)
             img = img.convert("RGB")
+            ratio = short_side / min(img.width, img.height)
+            if ratio < 1:
+                img = img.resize(
+                    (round(img.width * ratio), round(img.height * ratio)), Image.LANCZOS
+                )
             thumb_path.parent.mkdir(parents=True, exist_ok=True)
-            img.save(thumb_path, "PNG", optimize=True)
+            img.save(thumb_path, "JPEG", quality=GRID_JPEG_QUALITY,
+                     optimize=True, progressive=True)
+        manifest[key] = digest
         return True
     except Exception:
         return False
@@ -371,6 +385,11 @@ def build(local=False, force=False):
 
     # Process posts — two-pass: fast metadata, then expensive rendering only if changed
     all_assets = set()
+    grid_manifest_path = FILES_DIR / THUMB_DIR_NAME / "manifest.json"
+    try:
+        grid_manifest = json.loads(grid_manifest_path.read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError):
+        grid_manifest = {}
     posts_data = []
     rendered_count = 0
     cached_count = 0
@@ -404,17 +423,15 @@ def build(local=False, force=False):
             tags = [t.strip().lower() for t in raw_tags.split(",") if t.strip()]
 
         thumbnail = meta.get("thumbnail", "")
-        photo = thumbnail  # full-size web image for grid view
+        photo = thumbnail  # full-size web image for feed view and lightbox
+        grid_photo = photo  # small image for grid view, if one can be made
 
-        # Generate thumbnails (cached by mtime already)
         if thumbnail and "photoblog" in tags:
             src_img = BLOG_DIR / thumbnail
             if src_img.exists():
-                thumb_name = Path(thumbnail).stem + ".png"
-                thumb_rel = f"files/{THUMB_DIR_NAME}/{thumb_name}"
-                thumb_path = BLOG_DIR / thumb_rel
-                if generate_thumbnail(src_img, thumb_path):
-                    thumbnail = thumb_rel
+                thumb_rel = f"files/{THUMB_DIR_NAME}/{Path(thumbnail).stem}.jpg"
+                if generate_grid_image(src_img, BLOG_DIR / thumb_rel, grid_manifest):
+                    grid_photo = thumb_rel
                     all_assets.add(thumb_rel)
 
         # Check cache — skip expensive rendering if unchanged
@@ -474,6 +491,7 @@ def build(local=False, force=False):
             "tags": tags,
             "thumbnail": thumbnail,
             "photo": photo,
+            "grid_photo": grid_photo,
             "post_images": post_images,
             "photo_captions": photo_captions,
             "post_caption": post_caption,
@@ -697,7 +715,7 @@ def build(local=False, force=False):
         """Generate grid items for Instagram-style grid view."""
         items = []
         for i, p in enumerate(post_list):
-            photo = p.get("photo", "") or p.get("thumbnail", "")
+            photo = p.get("grid_photo", "") or p.get("photo", "") or p.get("thumbnail", "")
             if not photo:
                 continue
             date_y = p["date"].strftime("%Y")
@@ -821,8 +839,11 @@ def build(local=False, force=False):
             shutil.copy2(src, dst)
             copied_assets += 1
 
-    # Save build cache
+    # Save build cache and the grid image manifest
     save_cache(new_cache)
+    if grid_manifest:
+        grid_manifest_path.parent.mkdir(parents=True, exist_ok=True)
+        grid_manifest_path.write_text(json.dumps(grid_manifest, indent=0), encoding="utf-8")
 
     print(f"Built {len(posts_data)} posts to {SITE_DIR.relative_to(BLOG_DIR)} ({rendered_count} rendered, {cached_count} cached, {written_count} written, {skipped_count} skipped)")
     print(f"Copied {copied_assets} referenced assets")

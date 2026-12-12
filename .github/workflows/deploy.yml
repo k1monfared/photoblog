@@ -25,19 +25,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      # Only the folders the build reads. original_photos/ (about 160 MB) is
-      # input for the local pre-commit hook and is never used here.
       - name: Checkout
         uses: actions/checkout@v4
-        with:
-          sparse-checkout: |
-            scripts
-            templates
-            static
-            posts
-            metadata
-            comments
-            files/photoblog
 
       - name: Setup Python
         uses: actions/setup-python@v5

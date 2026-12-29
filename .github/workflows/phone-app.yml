@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write   # only to put the APK on the apk-builds branch
 
 jobs:
   apk:
@@ -55,3 +55,15 @@ jobs:
           name: photoblog-apk
           path: photoblog.apk
           retention-days: 30
+
+      # The latest APK also goes on its own branch (one file, one commit), so it
+      # can be fetched with plain git from anywhere, not only from this page.
+      - name: Put the APK on the apk-builds branch
+        run: |
+          mkdir out && cp photoblog.apk out/ && cd out
+          git init -q -b apk-builds
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add photoblog.apk
+          git commit -q -m "Photoblog APK built from ${GITHUB_REF_NAME} ${GITHUB_SHA::7}"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" apk-builds

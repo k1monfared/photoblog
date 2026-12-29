@@ -13,6 +13,9 @@ Desktop editing. Python HTTP server serving the built site with injected JS/CSS 
 ### 3. Photo Editor PWA (`photo-editor/`)
 Mobile editing. Standalone PWA that talks directly to the GitHub API.
 
+### 4. Phone app (`app/`)
+Mobile PWA plus a server that runs on a NAS. The server edits the same files in a git clone and commits them after a quiet minute. It loads `generate_markdown_from_json`, `resize_image` and `read_exif` straight from `scripts/process_photos.py` in its clone, so its output can't drift from the Python pipeline. See `app/README.md`.
+
 ## Shared Data Layer
 
 All three interfaces read/write the same data:

@@ -9,6 +9,19 @@ A phone app for posting to and editing the photoblog, with a small server meant 
 - **Private preview.** The server builds the real site with `scripts/build.py` after every change (under a second once warm) and serves it at `/photoblog/`, so you see the page before GitHub Pages catches up.
 - **Originals stay on the NAS.** Full-size photos from the phone are kept in the originals folder and never pushed. GitHub gets the same 1200×1600 web copies as before.
 
+## Two ways to run it
+
+- **On the phone (Android app):** no server at all. The app keeps your posts on the phone, and does the server's work itself: it makes the web copies of photos, writes the JSON and markdown the same way `scripts/process_photos.py` does, and pushes one commit straight to GitHub about a minute after your last edit, or as soon as you leave the app. If it can't finish, for example with no signal, a background job publishes once the phone is back online, even after a restart. There's no private preview in this mode; **See it on the blog** opens the live post once it's published.
+- **With a server (laptop or NAS):** the server below does the work and publishes, and also serves a private preview of the real site.
+
+### The Android app
+
+1. Install `photoblog.apk` (built by the *Phone app (Android APK)* workflow on every change to `app/web` or `app/android`; it's under the run's artifacts). Android asks once to allow installs from the app you open it with.
+2. Make a [fine-grained GitHub token](https://github.com/settings/personal-access-tokens/new): repository access *Only select repositories* → photoblog, permission *Contents: Read and write*.
+3. Open the app, paste the token, and tap **Connect**. The first start downloads every post's details (not the photos), which takes a minute; after that only changes are fetched.
+
+The token is kept only in the app's private storage on the phone. Photos in the grid come from GitHub as you scroll and are cached by the phone.
+
 ## Using the app
 
 - **+** makes a new post: pick photos, then a title, date, caption and tags. If the photos were taken on another day, it offers that date.
@@ -66,6 +79,12 @@ If the laptop was used for a trial, the phone just needs the new address. The ph
 | `PHOTOBLOG_SITE_URL` | GitHub Pages address | Linked from the app's menu |
 | `PHOTOBLOG_PORT` | `8080` | |
 
+## How the on-phone mode works
+
+`web/github.js` reads the branch through the GitHub API (one listing of the tree, then only the post files whose content changed) and keeps a copy in IndexedDB. Publishing takes the phone's queue, applies every change to the *latest* version of each post on GitHub, so a commit made elsewhere in the meantime is kept, and creates one commit through the Git data API. If GitHub moved on before the push lands, it starts over from the new latest commit. Each commit carries a `Photoblog-Batch` line, so a commit that went through just as the connection dropped isn't made twice.
+
+The Android wrapper (`android/`) is a WebView that shows these same `web/` files from inside the APK, adds the photo picker and the share sheet, and runs the background job (`PublishJob`) with Android's JobScheduler. To make every new build install over the last one, the workflow signs with a key from two repository secrets, `APK_KEYSTORE_B64` (the keystore, base64) and `APK_KEYSTORE_PASSWORD`. Without them it signs with a throwaway debug key, and a new build only installs after removing the old app, which also removes anything not yet published.
+
 ## How it works
 
 ```
@@ -87,9 +106,10 @@ edit -> shown at once
 
 - `python -m unittest discover -s tests -p 'test_*.py'`: the server against a throwaway copy of the blog and a local bare repo.
 - `tests/e2e_phone.py`: the app in a phone-sized headless browser (Playwright), against a running server that pushes to a scratch branch. It posts, edits back to back, goes offline and back, waits for the publish, and checks the preview.
+- `tests/e2e_phone_github.py` with `tests/fake_github.py`: on-phone mode against a stand-in for the GitHub API backed by a real bare repo. It checks every commit with plain git and the blog's own Python, a commit made elsewhere during an edit, offline edits and a date change, and the background job's page.
 
 ## Not done yet
 
 - Merging and splitting posts, which the desktop editor has.
-- Uploads continue only while the app is open. A native app could keep sending in the background.
+- In server mode, uploads continue only while the app is open. (The Android app's background job covers on-phone mode.)
 - Readers see changes once GitHub Pages deploys, about a minute after publishing. Serving the site from the NAS would make that instant, at the cost of the blog depending on the home connection.

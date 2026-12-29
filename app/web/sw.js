@@ -1,8 +1,8 @@
 /* Service worker: keeps the app itself usable offline, and receives photos
  * shared from other apps (Android share sheet) once the app is installed. */
-const SHELL = 'photoblog-shell-v1';
+const SHELL = 'photoblog-shell-v2';
 const MEDIA = 'photoblog-media-v1';
-const SHELL_FILES = ['/', '/app.js', '/app.css', '/manifest.webmanifest', '/icons/icon-192.png'];
+const SHELL_FILES = ['/', '/github.js', '/app.js', '/app.css', '/manifest.webmanifest', '/icons/icon-192.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(SHELL).then((c) => c.addAll(SHELL_FILES)).then(() => self.skipWaiting()));

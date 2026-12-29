@@ -1,0 +1,57 @@
+name: Phone app (Android APK)
+
+on:
+  push:
+    paths:
+      - 'app/web/**'
+      - 'app/android/**'
+      - '.github/workflows/phone-app.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (app folder only)
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            app
+            .github
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+
+      - name: Signing key (if the repository has one)
+        env:
+          KEYSTORE_B64: ${{ secrets.APK_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/photoblog.keystore"
+            echo "APK_KEYSTORE_FILE=$RUNNER_TEMP/photoblog.keystore" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build the APK
+        env:
+          APK_KEYSTORE_PASSWORD: ${{ secrets.APK_KEYSTORE_PASSWORD }}
+        run: gradle -p app/android assembleRelease --no-daemon
+
+      - name: Name it
+        run: |
+          cp app/android/app/build/outputs/apk/release/app-release.apk photoblog.apk
+          echo "APK size: $(du -h photoblog.apk | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: photoblog-apk
+          path: photoblog.apk
+          retention-days: 30

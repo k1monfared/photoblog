@@ -82,6 +82,15 @@
   const kvGet = (k) => idb('kv', 'readonly', (s) => s.get(k));
   const kvSet = (k, v) => idb('kv', 'readwrite', (s) => s.put(v, k));
 
+  // ---------- mode ----------
+  // 'server': a photoblog server (laptop, NAS) does the work and publishes.
+  // 'github': the app itself publishes to GitHub (the Android app, or ?mode=github).
+  const NATIVE = window.PhotoblogAndroid || null;
+  if (/[?&]mode=github/.test(location.search)) localStorage.setItem('pb_mode', 'github');
+  if (/[?&]mode=server/.test(location.search)) localStorage.setItem('pb_mode', 'server');
+  const GH_MODE = !!window.PBGitHub && (NATIVE || location.hostname === 'photoblog.app' || localStorage.getItem('pb_mode') === 'github');
+  const GH = window.PBGitHub;
+
   // ---------- state ----------
   let serverPosts = [];            // summaries from the server
   const full = new Map();          // slug -> full post from the server
@@ -152,6 +161,7 @@
     const c = canon(key);
     let post = null;
     if (!c.startsWith('ref:') && full.has(c)) post = clone(full.get(c));
+    else if (GH_MODE && !c.startsWith('ref:') && GH.state && GH.state.posts[c]) post = clone({ ...GH.state.posts[c].data, slug: c });
     for (const item of queue) {
       const op = item.op;
       if (op.type === 'create_post') { if ('ref:' + op.ref === c) post = postFromCreate(op); continue; }
@@ -206,6 +216,7 @@
   function setOffline(v) { if (offline !== v) { offline = v; renderChip(); } }
 
   async function loadPosts() {
+    if (GH_MODE) return ghLoadPosts();
     try {
       const r = await api('GET', '/api/posts');
       if (r.status === 200) {
@@ -217,6 +228,7 @@
   }
   async function loadPost(slug) {
     if (!slug || slug.startsWith('ref:')) return;
+    if (GH_MODE) return ghLoadPost(slug);
     try {
       const r = await api('GET', '/api/posts/' + encodeURIComponent(slug));
       if (r.status === 200) {
@@ -230,6 +242,7 @@
     } catch (e) { /* offline */ }
   }
   async function loadStatus() {
+    if (GH_MODE) { renderChip(); renderSheetIfOpen(); return; }
     try {
       const r = await api('GET', '/api/status', null, { timeout: 10000 });
       if (r.status === 200) { serverStatus = r.data; statusAt = Date.now() / 1000; renderChip(); renderSheetIfOpen(); }
@@ -246,7 +259,7 @@
   async function enqueue(op) {
     op.id = op.id || uid();
     const last = queue[queue.length - 1];
-    if (last && last.seq !== inflight && mergeable(last.op, op)) {
+    if (last && last.seq !== inflight && !publishingSeqs.has(last.seq) && mergeable(last.op, op)) {
       const { id, type, post, photo, ...fields } = op;
       Object.assign(last.op, fields);
       await idb('queue', 'readwrite', (s) => s.put(last));
@@ -255,6 +268,8 @@
       item.seq = await idb('queue', 'readwrite', (s) => s.add(item));
       queue.push(item);
     }
+    lastEnqueueAt = Date.now();
+    tellNative();
     rerender('local');
     pump();
   }
@@ -276,13 +291,13 @@
     const up = await api('PUT', '/api/uploads/' + id, rec.blob, { filename: rec.name, timeout: 0 });
     if (up.status !== 200) throw new Error(up.data.error || 'upload failed');
   }
-  function onAck(item, result) {
+  function onAck(item, result, viaGitHub) {
     const op = item.op, post = result.post;
     if (op.type === 'create_post' && op.ref) { refs[op.ref] = result.slug; kvSet('refs', refs); }
     const before = op.post ? canon(op.post) : null;
     if (before && !before.startsWith('ref:') && before !== result.slug) { aliases[before] = result.slug; kvSet('aliases', aliases); }
     // remember which server photo each phone photo became, and keep showing the phone's copy
-    const added = op.type === 'create_post' ? post.photos.slice(0, op.photos.length)
+    const added = viaGitHub ? [] : op.type === 'create_post' ? post.photos.slice(0, op.photos.length)
       : op.type === 'add_photos' ? post.photos.slice(-op.photos.length) : [];
     if (added.length) {
       uploadsOf(op).forEach((up, i) => {
@@ -301,6 +316,7 @@
     }
   }
   async function pump() {
+    if (GH_MODE) return schedulePublish();
     if (pumping || needLogin) return;
     pumping = true;
     clearTimeout(retryTimer);
@@ -339,6 +355,153 @@
     }
   }
 
+  // ---------- on-phone publishing (github mode) ----------
+  const publishingSeqs = new Set();
+  let lastEnqueueAt = 0, publishTimer = null, publishAt = null, ghPublishing = false, ghError = null;
+  let ghLast = null, ghSyncing = null, ghNeedsSetup = false;
+
+  function tellNative() {
+    try { if (NATIVE && NATIVE.pending) NATIVE.pending(queue.length); } catch (e) { /* older app */ }
+  }
+  function ghSummaries() {
+    const st = GH.state;
+    return st ? Object.values(st.posts).map((p) => summarize({ ...p.data, slug: p.data.slug })) : [];
+  }
+  async function ghLoadPosts() {
+    if (!GH.config().token) { ghNeedsSetup = true; showSetup(); return; }
+    try {
+      await GH.loadState();
+      if (GH.state && !serverPosts.length) { serverPosts = ghSummaries(); rerender('data'); }
+      ghSyncing = { done: 0, total: 0 };
+      const r = await GH.sync((done, total) => { ghSyncing = { done, total }; renderChip(); renderGrid && current.name === 'grid' && renderGrid(false); });
+      ghSyncing = null;
+      setOffline(false);
+      if (r.changed || !serverPosts.length) {
+        for (const k of [...full.keys()]) {
+          const p = GH.state.posts[k];
+          if (p) full.set(k, { ...p.data, slug: k }); else full.delete(k);
+        }
+        serverPosts = ghSummaries();
+        kvSet('posts', serverPosts);
+      }
+      rerender('data');
+    } catch (e) {
+      ghSyncing = null;
+      if (e.status === 401 || e.status === 403 || e.status === 404) { ghError = e.message; ghNeedsSetup = true; showSetup(e.message); }
+      else setOffline(true);
+      renderChip();
+    }
+  }
+  async function ghLoadPost(slug) {
+    await GH.loadState();
+    const p = GH.state && GH.state.posts[slug];
+    if (p) { full.set(slug, { ...p.data, slug }); rerender('post'); }
+  }
+  function schedulePublish(now) {
+    clearTimeout(publishTimer);
+    if (!queue.length || ghNeedsSetup) { publishAt = null; renderChip(); return; }
+    const idle = Math.max(5, +GH.config().idle || 60) * 1000;
+    publishAt = now ? Date.now() : Math.max(Date.now(), lastEnqueueAt + idle);
+    publishTimer = setTimeout(() => publishNow(), publishAt - Date.now());
+    renderChip();
+  }
+  function withLock(fn) {
+    if (navigator.locks && navigator.locks.request) return navigator.locks.request('photoblog-publish', fn);
+    return fn();
+  }
+  async function reloadLocal() {
+    queue = (await idb('queue', 'readonly', (st) => st.getAll())) || [];
+    refs = (await kvGet('refs')) || {};
+    aliases = (await kvGet('aliases')) || {};
+    photomap = (await kvGet('photomap')) || {};
+  }
+  async function publishNow() {
+    if (ghPublishing || ghNeedsSetup) return;
+    flushSaves();
+    ghPublishing = true;
+    publishAt = null;
+    renderChip();
+    try {
+      await withLock(async () => {
+        await reloadLocal();   // another window (the background job) may have published some already
+        const items = queue.slice();
+        if (!items.length) return;
+        items.forEach((it) => publishingSeqs.add(it.seq));
+        const getBlob = (id) => idb('blobs', 'readonly', (st) => st.get(id));
+        const r = await GH.publish(items.map((it) => ({ op: prepareOp(it.op) })), { refs, aliases, getBlob });
+        for (const [up, web] of Object.entries(r.uploads || {})) {
+          photomap['local:' + up] = web;
+          if (blobUrls.has(up)) blobUrls.set(web, blobUrls.get(up));
+        }
+        await kvSet('photomap', photomap);
+        for (let i = 0; i < items.length; i++) {
+          const it = items[i], res = r.results[i];
+          if (res && res.ok) onAck(it, res, true);
+          else if (res) { failed.push({ op: it.op, error: res.error }); toast(`A change couldn't be published: ${res.error}`); }
+          for (const up of uploadsOf(it.op)) await idb('blobs', 'readwrite', (st) => st.delete(up));
+          await idb('queue', 'readwrite', (st) => st.delete(it.seq));
+        }
+        await kvSet('refs', refs);
+        await kvSet('aliases', aliases);
+        const done = new Set(items.map((it) => it.seq));
+        queue = queue.filter((it) => !done.has(it.seq));
+        if (r.commit) { ghLast = { at: Date.now() / 1000, commit: r.commit, message: r.message || '' }; await kvSet('gh_last', ghLast); }
+        serverPosts = ghSummaries();
+        kvSet('posts', serverPosts);
+      });
+      ghError = null;
+      retryDelay = 0;
+      setOffline(false);
+    } catch (e) {
+      ghError = e.status === 0 ? null : e.message;
+      if (e.status === 0) setOffline(true);
+      if (e.status === 401 || e.status === 403) { ghNeedsSetup = true; showSetup(e.message); }
+      retryDelay = Math.min(60000, retryDelay ? retryDelay * 2 : 5000);
+    } finally {
+      publishingSeqs.clear();
+      ghPublishing = false;
+      tellNative();
+      rerender('ack');
+      if (queue.length && !ghNeedsSetup) {
+        clearTimeout(publishTimer);
+        publishAt = Date.now() + (retryDelay || 0);
+        publishTimer = setTimeout(() => publishNow(), retryDelay || 0);
+      }
+      renderChip();
+    }
+  }
+  function showSetup(problem) {
+    if ($('#setup-sheet')) return;
+    const c = GH.config();
+    sheetKind = 'setup';
+    const field = (id, label, value, attrs) => h('label', { class: 'field' }, h('span', {}, label), h('input', { id, value, ...(attrs || {}) }));
+    const sheet = h('div', { class: 'sheet', id: 'setup-sheet' },
+      h('h2', {}, 'Connect the app to your blog'),
+      h('p', {}, 'The app publishes straight to your blog\'s repository on GitHub. Paste a fine-grained token that can read and write its contents.'),
+      problem ? h('p', { style: 'color:var(--warn)' }, problem) : null,
+      field('s-token', 'GitHub token', c.token, { type: 'password', autocomplete: 'off', placeholder: 'github_pat_…' }),
+      h('div', { class: 'row' }, field('s-owner', 'Owner', c.owner), field('s-repo', 'Repository', c.repo)),
+      h('div', { class: 'row' }, field('s-branch', 'Branch', c.branch), field('s-idle', 'Publish after (seconds)', String(c.idle), { inputmode: 'numeric' })),
+      h('button', { class: 'btn primary wide', type: 'button', id: 's-save', onclick: async (e) => {
+        const btn = e.target; btn.disabled = true; btn.textContent = 'Checking…';
+        GH.saveConfig({ token: $('#s-token').value.trim(), owner: $('#s-owner').value.trim(), repo: $('#s-repo').value.trim(),
+          branch: $('#s-branch').value.trim() || 'main', idle: Math.max(5, parseInt($('#s-idle').value, 10) || 60) });
+        try {
+          await GH.checkAccess();
+          ghNeedsSetup = false; ghError = null;
+          closeSheet();
+          toast('Connected. Loading your posts…');
+          await ghLoadPosts();
+          schedulePublish();
+        } catch (err) {
+          btn.disabled = false; btn.textContent = 'Connect';
+          toast(err.message);
+        }
+      } }, 'Connect'),
+      !ghNeedsSetup ? h('button', { class: 'btn wide', type: 'button', onclick: closeSheet }, 'Cancel') : null);
+    $('#sheet-root').replaceChildren(h('div', { class: 'sheet-backdrop', onclick: () => { if (!ghNeedsSetup) closeSheet(); } }), sheet);
+  }
+
   // ---------- images ----------
   const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
   const loadingBlobs = new Set();
@@ -359,6 +522,7 @@
       }
       return BLANK;
     }
+    if (GH_MODE) return GH.rawUrl(web);
     return `/media/${web.split('/').map(encodeURIComponent).join('/')}?w=${w}`;
   }
   function photoImg(web, w, attrs) {
@@ -424,6 +588,7 @@
     const parts = path.split('/').filter(Boolean);
     closeSheet();
     document.body.classList.toggle('hide-fab', parts[0] === 'new' || parts[0] === 'post');
+    if (parts[0] === 'background') { current = { name: 'background' }; view().replaceChildren(h('p', { class: 'empty' }, 'Publishing…')); return; }
     if (parts[0] === 'new') { current = { name: 'new', shared: /shared=1/.test(qs || '') }; renderNew(); }
     else if (parts[0] === 'post' && parts[1]) {
       const key = decodeURIComponent(parts.slice(1).join('/'));
@@ -479,6 +644,18 @@
   function newDraft() { return { files: [], title: '', date: today(), caption: '', tags: 'photoblog', photoDate: null, urls: [] }; }
   async function renderNew() {
     if (!draft) draft = newDraft();
+    if (current.shared && NATIVE && NATIVE.sharedFiles) {
+      current.shared = false;
+      try {
+        const list = JSON.parse(NATIVE.sharedFiles() || '[]');
+        const files = [];
+        for (const f of list) {
+          const b = await (await fetch(f.url)).blob();
+          files.push(new File([b], f.name || 'photo.jpg', { type: f.type || b.type, lastModified: f.lastModified || Date.now() }));
+        }
+        if (files.length) await addDraftFiles(files);
+      } catch (e) { toast('Couldn\'t open the shared photos.'); }
+    }
     if (current.shared) {
       current.shared = false;
       const shared = await kvGet('shared');
@@ -627,7 +804,8 @@
           onchange: (e) => saveField(k, 'tags', e.target.value.split(',').map((t) => t.trim()).filter(Boolean), true) })),
       h('div', { class: 'links' },
         h('span', { class: 'save-state hint' }, p.pending ? 'Saving…' : 'Saved'),
-        prev && !p.local ? h('a', { href: prev, target: '_blank', rel: 'noopener' }, 'Preview this post') : null),
+        GH_MODE ? (!p.local && !p.pending ? h('a', { href: GH.liveUrl(p.slug), target: '_blank', rel: 'noopener' }, 'See it on the blog') : null)
+          : prev && !p.local ? h('a', { href: prev, target: '_blank', rel: 'noopener' }, 'Preview this post') : null),
       visible.map((ph, i) => h('div', { class: 'photo' },
         photoImg(ph.web, 960, { alt: ph.alt || '', loading: i > 2 ? 'lazy' : null }),
         h('div', { class: 'body' },
@@ -655,7 +833,25 @@
   }
 
   // ---------- status chip and sheets ----------
+  function ghStatusLine() {
+    const n = queue.length;
+    if (ghNeedsSetup) return ['Connect to GitHub', 'warn'];
+    if (ghSyncing && ghSyncing.total) return [`Loading posts ${ghSyncing.done}/${ghSyncing.total}`, 'busy'];
+    if (ghPublishing) return ['Publishing…', 'busy'];
+    if (n && offline) return [`Offline · ${n} waiting`, 'warn'];
+    if (ghError && n) return ['Publish problem', 'warn'];
+    if (failed.length) return [`${failed.length} not published`, 'warn'];
+    if (n && publishAt) {
+      const left = Math.max(0, Math.round((publishAt - Date.now()) / 1000));
+      return [left > 0 ? `Saved · publishing in ${left}s` : 'Publishing…', 'busy'];
+    }
+    if (n) return [`Saved · ${n} to publish`, 'busy'];
+    if (offline) return ['Offline', 'warn'];
+    if (ghLast && ghLast.at) return [`Published ${ago(ghLast.at)}`, 'ok'];
+    return ['All published', 'ok'];
+  }
   function statusLine() {
+    if (GH_MODE) return ghStatusLine();
     const n = queue.length;
     const s = serverStatus;
     if (needLogin) return ['Passcode needed', 'warn'];
@@ -683,9 +879,41 @@
   function closeSheet() { sheetKind = null; $('#sheet-root').replaceChildren(); }
   function openSheet(kind) { sheetKind = kind; renderSheet(); }
   function renderSheetIfOpen() { if (sheetKind === 'status') renderSheet(); }
+  const OP_NAMES = { create_post: 'New post', update_post: 'Edit post', update_photo: 'Photo caption', reorder_photos: 'Reorder photos',
+    add_photos: 'Add photos', delete_photo: 'Remove a photo', restore_photo: 'Restore a photo', delete_post: 'Delete post', restore_post: 'Restore post' };
   function renderSheet() {
     const s = serverStatus || {};
     let body;
+    if (GH_MODE && sheetKind === 'status') {
+      const lines = queue.map((it) => {
+        const p = it.op.type === 'create_post' ? null : displayPost(it.op.post);
+        return `${OP_NAMES[it.op.type] || it.op.type}${it.op.type === 'create_post' ? ': ' + (it.op.title || it.op.date) : p ? ': ' + p.title : ''}`;
+      });
+      body = [
+        h('h2', {}, statusLine()[0]),
+        lines.length ? [h('p', {}, offline ? 'Saved on this phone. They go to GitHub once you\'re online:' : 'Saved on this phone, going to GitHub next:'),
+          h('ul', {}, lines.slice(-8).map((d) => h('li', {}, d)))] : h('p', {}, 'Everything on this phone is on GitHub.'),
+        ghLast && ghLast.at ? h('p', {}, `Last published ${ago(ghLast.at)}: ${(ghLast.message || '').split('\n')[0]}`) : null,
+        ghError ? h('p', { style: 'color:var(--warn)' }, ghError) : null,
+        failed.length ? [h('p', { style: 'color:var(--warn)' }, 'Not published:'), h('ul', {}, failed.map((f) => h('li', {}, `${f.op.type.replace(/_/g, ' ')}: ${f.error}`))),
+          h('button', { class: 'btn', type: 'button', onclick: () => { failed = []; renderChip(); renderSheet(); } }, 'Dismiss')] : null,
+        h('button', { class: 'btn primary wide', type: 'button', disabled: !queue.length || ghPublishing,
+          onclick: () => { publishNow(); setTimeout(renderSheet, 100); } }, 'Publish now'),
+        h('a', { class: 'btn wide', href: GH.config().site, target: '_blank', rel: 'noopener' }, 'Open the blog'),
+      ];
+      $('#sheet-root').replaceChildren(h('div', { class: 'sheet-backdrop', onclick: closeSheet }), h('div', { class: 'sheet', role: 'dialog' }, body));
+      return;
+    }
+    if (GH_MODE && sheetKind === 'menu') {
+      body = [h('div', { class: 'menu' },
+        h('button', { type: 'button', onclick: () => openSheet('status') }, 'Publishing status'),
+        h('a', { href: GH.config().site, target: '_blank', rel: 'noopener' }, 'Open the blog'),
+        h('a', { href: '#/trash', onclick: closeSheet }, 'Deleted posts'),
+        h('button', { type: 'button', onclick: () => { closeSheet(); loadPosts(); toast('Checking GitHub for changes…'); } }, 'Refresh from GitHub'),
+        h('button', { type: 'button', onclick: () => { closeSheet(); showSetup(); } }, 'GitHub settings'))];
+      $('#sheet-root').replaceChildren(h('div', { class: 'sheet-backdrop', onclick: closeSheet }), h('div', { class: 'sheet', role: 'dialog' }, body));
+      return;
+    }
     if (sheetKind === 'status') {
       const pendingServer = (s.pending || []);
       body = [
@@ -738,11 +966,18 @@
     $('#status-chip').addEventListener('click', () => openSheet('status'));
     $('#menu-btn').addEventListener('click', () => openSheet('menu'));
     window.addEventListener('hashchange', route);
-    window.addEventListener('online', () => { setOffline(false); pump(); loadStatus(); });
+    window.addEventListener('online', () => { setOffline(false); pump(); loadStatus(); if (GH_MODE && queue.length) publishNow(); });
     window.addEventListener('offline', () => setOffline(true));
-    // save half-typed text straight away when the app goes to the background
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) flushSaves(); else { pump(); loadStatus(); loadPosts(); }
+    // save half-typed text straight away when the app goes to the background,
+    // and on the phone, publish right then rather than after the quiet minute
+    document.addEventListener('visibilitychange', async () => {
+      if (document.hidden) {
+        flushSaves();
+        if (GH_MODE && queue.length) publishNow();
+      } else {
+        if (GH_MODE) { await reloadLocal(); ghLast = (await kvGet('gh_last')) || ghLast; rerender(); }
+        pump(); loadStatus(); loadPosts();
+      }
     });
     window.addEventListener('pagehide', flushSaves);
     window.addEventListener('hashchange', flushSaves);
@@ -753,7 +988,9 @@
       aliases = (await kvGet('aliases')) || {};
       photomap = (await kvGet('photomap')) || {};
       serverPosts = (await kvGet('posts')) || [];
+      if (GH_MODE) ghLast = (await kvGet('gh_last')) || null;
     } catch (e) { console.warn('local storage unavailable', e); }
+    if (GH_MODE && current.name !== 'background' && /#\/background/.test(location.hash)) current.name = 'background';
     // the last copies of posts that have changes waiting, so they show right while offline
     const keys = new Set(queue.map((it) => it.op.post).filter(Boolean).map(canon));
     for (const k of keys) {
@@ -765,17 +1002,31 @@
       const cached = await kvGet('post:' + canon(current.key)).catch(() => null);
       if (cached) { full.set(cached.slug, cached); rerender(); }
     }
-    try {
-      const r = await api('GET', '/api/session');
-      if (r.data.auth_required && !r.data.ok) { needLogin = true; showLogin(); }
-    } catch (e) { /* offline */ }
+    if (GH_MODE && current.name === 'background') {
+      // started by the Android background job: publish what's waiting, report back, done
+      let left = queue.length;
+      try {
+        if (GH.config().token && queue.length) { await GH.loadState(); await publishNow(); left = queue.length; }
+      } finally {
+        try { NATIVE && NATIVE.backgroundDone && NATIVE.backgroundDone(left, ghError || (offline ? 'offline' : '')); } catch (e) { /* ignore */ }
+      }
+      return;
+    }
+    if (!GH_MODE) {
+      try {
+        const r = await api('GET', '/api/session');
+        if (r.data.auth_required && !r.data.ok) { needLogin = true; showLogin(); }
+      } catch (e) { /* offline */ }
+    }
     loadPosts();
     loadStatus();
     pump();
     setInterval(() => { if (!document.hidden) { loadStatus(); } }, 3000);
     setInterval(renderChip, 1000);
     setInterval(() => { if (!document.hidden) loadPosts(); }, 60000);
-    if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(() => {});
+    if (GH_MODE && queue.length) schedulePublish();
+    tellNative();
+    if ('serviceWorker' in navigator && window.isSecureContext && !NATIVE && location.hostname !== 'photoblog.app') navigator.serviceWorker.register('/sw.js').catch(() => {});
   }
 
   // exposed for tests

@@ -1,0 +1,47 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.k1monfared.photoblog'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.k1monfared.photoblog'
+        minSdk 26
+        targetSdk 34   // 35 would force edge-to-edge drawing under the status bar
+        versionCode 1
+        versionName '0.1.0'
+    }
+
+    // A fixed key keeps every new APK installing over the last one. CI reads it
+    // from the APK_KEYSTORE_B64 secret when that's set; without it, the APK is
+    // signed with a debug key that changes between builds.
+    def ks = System.getenv('APK_KEYSTORE_FILE')
+    signingConfigs {
+        if (ks) {
+            shared {
+                storeFile file(ks)
+                storePassword System.getenv('APK_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('APK_KEY_ALIAS') ?: 'photoblog'
+                keyPassword System.getenv('APK_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig ks ? signingConfigs.shared : signingConfigs.debug
+            minifyEnabled false
+        }
+    }
+
+    // the app's screens are the same files the server serves: app/web
+    sourceSets {
+        main { assets.srcDirs = ['../../web'] }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

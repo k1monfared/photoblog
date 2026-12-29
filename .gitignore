@@ -7,3 +7,4 @@ files/thumbs/
 .playwright-mcp/
 android/
 STATUS.log
+!app/android/

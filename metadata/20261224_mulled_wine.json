@@ -1,0 +1,27 @@
+{
+  "title": "Mulled wine",
+  "date": "2026-12-24",
+  "slug": "20261224_mulled_wine",
+  "caption": "",
+  "tags": [
+    "photoblog"
+  ],
+  "photos": [
+    {
+      "web": "files/photoblog/2026-12-24_mulled_wine_01.jpg",
+      "original": "1000035415.jpg",
+      "alt": "Mulled wine",
+      "caption": "",
+      "status": "jpeg",
+      "exif": {
+        "date_taken": "2026:12:24 15:12:44",
+        "camera": "moto g85 5G",
+        "aperture": "f/1.7",
+        "shutter_speed": "0.0167s",
+        "iso": 1845,
+        "focal_length": "5mm"
+      }
+    }
+  ],
+  "thumbnail": "files/photoblog/2026-12-24_mulled_wine_01.jpg"
+}

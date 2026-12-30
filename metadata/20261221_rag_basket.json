@@ -15,13 +15,14 @@
       "status": "jpeg",
       "exif": {
         "camera": "moto g85 5G"
-      }
+      },
+      "hide_exif": true
     },
     {
       "web": "files/photoblog/2026-12-21_rag_basket_02.jpg",
       "original": "1000035117.jpg",
       "alt": "Rag basket - 2",
-      "caption": "",
+      "caption": "Settings: 5mm | f/1.7 | 0.0167s | ISO 1747",
       "status": "jpeg",
       "exif": {
         "date_taken": "2026:12:19 19:04:03",
@@ -30,13 +31,14 @@
         "shutter_speed": "0.0167s",
         "iso": 1747,
         "focal_length": "5mm"
-      }
+      },
+      "hide_exif": true
     },
     {
       "web": "files/photoblog/2026-12-21_rag_basket_03.jpg",
       "original": "1000035118.jpg",
       "alt": "Rag basket - 3",
-      "caption": "",
+      "caption": "Settings: 5mm | f/1.7 | 0.0167s | ISO 1528",
       "status": "jpeg",
       "exif": {
         "date_taken": "2026:12:19 19:27:43",
@@ -45,7 +47,8 @@
         "shutter_speed": "0.0167s",
         "iso": 1528,
         "focal_length": "5mm"
-      }
+      },
+      "hide_exif": true
     },
     {
       "web": "files/photoblog/2026-12-21_rag_basket_04.jpg",
@@ -55,7 +58,8 @@
       "status": "jpeg",
       "exif": {
         "camera": "moto g85 5G"
-      }
+      },
+      "hide_exif": true
     },
     {
       "web": "files/photoblog/2026-12-21_rag_basket_05.jpg",
@@ -65,7 +69,8 @@
       "status": "jpeg",
       "exif": {
         "camera": "moto g85 5G"
-      }
+      },
+      "hide_exif": true
     },
     {
       "web": "files/photoblog/2026-12-21_rag_basket_06.jpg",
@@ -75,7 +80,8 @@
       "status": "jpeg",
       "exif": {
         "camera": "moto g85 5G"
-      }
+      },
+      "hide_exif": true
     },
     {
       "web": "files/photoblog/2026-12-21_rag_basket_07.jpg",
@@ -85,13 +91,14 @@
       "status": "jpeg",
       "exif": {
         "camera": "moto g85 5G"
-      }
+      },
+      "hide_exif": true
     },
     {
       "web": "files/photoblog/2026-12-21_rag_basket_08.jpg",
       "original": "1000035127.jpg",
       "alt": "Rag basket - 8",
-      "caption": "",
+      "caption": "Settings: 5mm | f/1.7 | 0.0167s | ISO 1760",
       "status": "jpeg",
       "exif": {
         "date_taken": "2026:12:19 21:13:01",
@@ -100,7 +107,8 @@
         "shutter_speed": "0.0167s",
         "iso": 1760,
         "focal_length": "5mm"
-      }
+      },
+      "hide_exif": true
     }
   ],
   "thumbnail": "files/photoblog/2026-12-21_rag_basket_01.jpg"

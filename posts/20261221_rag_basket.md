@@ -9,36 +9,23 @@ I made a set of legs for my coffee table only to figure out it's too wobbly for 
 
 ![Rag basket - 1](files/photoblog/2026-12-21_rag_basket_01.jpg)
 
-**Camera:** moto g85 5G
-
 ![Rag basket - 2](files/photoblog/2026-12-21_rag_basket_02.jpg)
 
-**Camera:** moto g85 5G  
-**Settings:** 5mm | f/1.7 | 0.0167s | ISO 1747
+*Settings: 5mm | f/1.7 | 0.0167s | ISO 1747*
 
 ![Rag basket - 3](files/photoblog/2026-12-21_rag_basket_03.jpg)
 
-**Camera:** moto g85 5G  
-**Settings:** 5mm | f/1.7 | 0.0167s | ISO 1528
+*Settings: 5mm | f/1.7 | 0.0167s | ISO 1528*
 
 ![Rag basket - 4](files/photoblog/2026-12-21_rag_basket_04.jpg)
 
-**Camera:** moto g85 5G
-
 ![Rag basket - 5](files/photoblog/2026-12-21_rag_basket_05.jpg)
-
-**Camera:** moto g85 5G
 
 ![Rag basket - 6](files/photoblog/2026-12-21_rag_basket_06.jpg)
 
-**Camera:** moto g85 5G
-
 ![Rag basket - 7](files/photoblog/2026-12-21_rag_basket_07.jpg)
-
-**Camera:** moto g85 5G
 
 ![Rag basket - 8](files/photoblog/2026-12-21_rag_basket_08.jpg)
 
-**Camera:** moto g85 5G  
-**Settings:** 5mm | f/1.7 | 0.0167s | ISO 1760
+*Settings: 5mm | f/1.7 | 0.0167s | ISO 1760*
 

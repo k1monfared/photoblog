@@ -764,7 +764,7 @@ def build(local=False, force=False):
             date_ym = p["date"].strftime("%Y-%m")
             excerpt = html.escape(p["excerpt"]) if p["excerpt"] else ""
             chips_html = make_tag_chips(p["tags"])
-            post_imgs = p.get("post_images", []) or [photo]
+            post_imgs = p.get("post_images", []) or [p.get("photo") or photo]
             images_json = html.escape(json.dumps(post_imgs))
             ratios_json = json.dumps([image_ratio(img) for img in post_imgs])
             captions_json = html.escape(json.dumps(p.get("photo_captions", [])))

@@ -233,3 +233,11 @@
   font-size: 12px;
   font-weight: 600;
 }
+
+/* Fit all the edit mode buttons in the header on phones */
+@media (max-width: 480px) {
+  .edit-mode nav button,
+  .edit-mode nav .nav-icon { width: 26px; height: 26px; }
+  .edit-mode nav #edit-login-btn { padding: 0; }
+  .edit-mode nav .nav-add-btn { width: 24px; height: 24px; margin: 0 2px; }
+}

@@ -450,8 +450,7 @@
 }
 
 /* Nav buttons for editor */
-.nav-show-deleted-btn,
-.nav-trash-btn {
+.nav-show-deleted-btn {
   background: none;
   border: 1px solid var(--border);
   color: var(--text-muted);
@@ -479,8 +478,11 @@
 }
 .nav-add-btn:hover { opacity: 0.85; }
 
-.nav-show-deleted-btn:hover,
-.nav-trash-btn:hover {
+nav .nav-show-deleted-btn { width: auto; padding: 0 10px; }
+
+.nav-icon-btn.active { color: var(--link); }
+
+.nav-show-deleted-btn:hover {
   color: var(--text);
   border-color: var(--text-muted);
 }

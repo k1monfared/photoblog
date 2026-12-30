@@ -1,0 +1,102 @@
+{
+  "title": "Tree stand",
+  "date": "2026-12-05",
+  "slug": "20261205_tree_stand",
+  "caption": "",
+  "tags": [
+    "photoblog"
+  ],
+  "photos": [
+    {
+      "web": "files/photoblog/2026-12-05_tree_stand_01.jpg",
+      "original": "1000034392.jpg",
+      "alt": "Tree stand - 1",
+      "caption": "",
+      "status": "jpeg",
+      "exif": {
+        "date_taken": "2026:12:01 12:27:42",
+        "camera": "moto g85 5G",
+        "aperture": "f/1.7",
+        "shutter_speed": "0.0167s",
+        "iso": 2758,
+        "focal_length": "5mm"
+      }
+    },
+    {
+      "web": "files/photoblog/2026-12-05_tree_stand_02.jpg",
+      "original": "1000034393.jpg",
+      "alt": "Tree stand - 2",
+      "caption": "",
+      "status": "jpeg",
+      "exif": {
+        "date_taken": "2026:12:01 12:27:46",
+        "camera": "moto g85 5G",
+        "aperture": "f/1.7",
+        "shutter_speed": "0.0167s",
+        "iso": 2915,
+        "focal_length": "5mm"
+      }
+    },
+    {
+      "web": "files/photoblog/2026-12-05_tree_stand_03.jpg",
+      "original": "1000034396.jpg",
+      "alt": "Tree stand - 3",
+      "caption": "",
+      "status": "jpeg",
+      "exif": {
+        "date_taken": "2026:12:01 12:38:09",
+        "camera": "moto g85 5G",
+        "aperture": "f/1.7",
+        "shutter_speed": "0.0167s",
+        "iso": 1147,
+        "focal_length": "5mm"
+      }
+    },
+    {
+      "web": "files/photoblog/2026-12-05_tree_stand_04.jpg",
+      "original": "1000034397.jpg",
+      "alt": "Tree stand - 4",
+      "caption": "",
+      "status": "jpeg",
+      "exif": {
+        "date_taken": "2026:12:01 12:38:16",
+        "camera": "moto g85 5G",
+        "aperture": "f/2.2",
+        "shutter_speed": "0.0333s",
+        "iso": 182,
+        "focal_length": "2mm"
+      }
+    },
+    {
+      "web": "files/photoblog/2026-12-05_tree_stand_05.jpg",
+      "original": "1000034399.jpg",
+      "alt": "Tree stand - 5",
+      "caption": "",
+      "status": "jpeg",
+      "exif": {
+        "date_taken": "2026:12:01 14:11:14",
+        "camera": "moto g85 5G",
+        "aperture": "f/1.7",
+        "shutter_speed": "0.0167s",
+        "iso": 3392,
+        "focal_length": "5mm"
+      }
+    },
+    {
+      "web": "files/photoblog/2026-12-05_tree_stand_06.jpg",
+      "original": "1000034402.jpg",
+      "alt": "Tree stand - 6",
+      "caption": "",
+      "status": "jpeg",
+      "exif": {
+        "date_taken": "2026:12:01 14:27:29",
+        "camera": "moto g85 5G",
+        "aperture": "f/1.7",
+        "shutter_speed": "0.0167s",
+        "iso": 2301,
+        "focal_length": "5mm"
+      }
+    }
+  ],
+  "thumbnail": "files/photoblog/2026-12-05_tree_stand_01.jpg"
+}

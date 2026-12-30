@@ -135,19 +135,19 @@
     return caption;
   }
 
+  // Text paragraphs below a photo (caption and camera info), skipping edit buttons
+  function getCaptionEls(photoP) {
+    var els = [];
+    for (var el = photoP.nextElementSibling; el; el = el.nextElementSibling) {
+      if (el.tagName === 'BUTTON') continue;
+      if (el.tagName !== 'P' || el.querySelector('img')) break;
+      els.push(el);
+    }
+    return els;
+  }
+
   function getPhotoCaption(photoP) {
-    var next = photoP.nextElementSibling;
-    if (!next) return '';
-    if (next.tagName === 'P' && next.querySelector('em')) {
-      return next.querySelector('em').textContent;
-    }
-    if (next.tagName === 'EM') {
-      return next.textContent;
-    }
-    if (next.tagName === 'P' && !next.querySelector('img')) {
-      return next.textContent;
-    }
-    return '';
+    return getCaptionEls(photoP).map(function (el) { return el.textContent; }).join('\n\n');
   }
 
   function openCaptionEditor(afterElement, slug, photoIndex, currentText) {

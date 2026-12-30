@@ -79,6 +79,7 @@ Edit the metadata JSON files in `metadata/`. Each file has:
 - `caption` (top level): Body text for the whole post
 - `caption` (per photo): Figure caption for that image
 - `tags`: Comma-separated tags
+- `hide_exif` (per photo): Set by the editors when a photo's text is edited. The camera info then lives in `caption` and is not added again.
 
 ### 4. Commit again
 

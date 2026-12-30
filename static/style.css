@@ -204,8 +204,23 @@ main {
   opacity: 0;
   visibility: hidden;
   transition: opacity 0.2s, visibility 0.2s;
-  padding: 40px;
+
+  /* The photo stage is sized once per post and never changes while sliding.
+     --r-min / --r-max are the narrowest and widest photo ratios in the post
+     (set by lightbox.js), so the stage is the smallest box in which every
+     photo still reaches the largest size the viewport allows. */
+  --r-min: 1;
+  --r-max: 1;
+  --pad: 40px;
+  --details-w: clamp(220px, 28vw, 340px);
+  --dots-h: 0px;
+  --avail-w: calc(100vw - 2 * var(--pad) - var(--details-w));
+  --avail-h: calc(100vh - 2 * var(--pad) - var(--dots-h));
+  --stage-w: max(min(var(--avail-w), var(--avail-h) * var(--r-max)), min(var(--avail-w), 320px));
+  --stage-h: max(min(var(--avail-h), var(--avail-w) / var(--r-min)), min(var(--avail-h), 320px));
 }
+
+.modal-overlay.multi { --dots-h: 28px; }
 
 .modal-overlay.open {
   opacity: 1;
@@ -217,9 +232,7 @@ main {
   border-radius: 12px;
   overflow: hidden;
   display: flex;
-  max-width: 900px;
-  max-height: 80vh;
-  width: 100%;
+  height: calc(var(--stage-h) + var(--dots-h));
   box-shadow: 0 8px 32px rgba(0,0,0,0.3);
 }
 
@@ -240,17 +253,52 @@ main {
 .modal-close:hover { opacity: 0.7; }
 
 .modal-photo {
-  flex: 1 1 55%;
-  min-width: 0;
-  background: #000;
+  flex: none;
+  width: var(--stage-w);
+}
+
+.modal-stage {
+  position: relative;
+  height: var(--stage-h);
+}
+
+/* Horizontal strip of photos: native scrolling gives finger-tracked swipes */
+.modal-track {
+  display: flex;
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  container-type: size;
+}
+
+.modal-track::-webkit-scrollbar { display: none; }
+
+.modal-slide {
+  flex: 0 0 100%;
+  height: 100%;
+  margin: 0;
   display: flex;
   align-items: center;
-  position: relative;
+  justify-content: center;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
 }
+
+/* Exactly the fitted photo's box, so the caption sits on the photo itself */
+.modal-slide-inner {
+  position: relative;
+  width: min(100cqw, 100cqh * var(--r));
+  aspect-ratio: var(--r);
+}
+
+.modal-slide-inner.has-caption { cursor: pointer; }
 
 .modal-img {
   width: 100%;
-  max-height: 80vh;
+  height: 100%;
   object-fit: contain;
   display: block;
 }
@@ -288,13 +336,11 @@ main {
 .carousel-next.visible { display: flex; }
 
 .carousel-dots {
-  position: absolute;
-  bottom: 12px;
-  left: 50%;
-  transform: translateX(-50%);
+  height: var(--dots-h);
   display: none;
-  gap: 4px;
-  z-index: 2;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
 }
 
 .carousel-dots.visible { display: flex; }
@@ -303,19 +349,20 @@ main {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: rgba(255,255,255,0.4);
-  transition: background 0.15s;
+  background: var(--text-muted);
+  opacity: 0.4;
+  transition: background 0.15s, opacity 0.15s;
   cursor: pointer;
   border: none;
   padding: 0;
 }
 
-.carousel-dot.active { background: #fff; }
+.carousel-dot.active { background: var(--link); opacity: 1; }
 
 .carousel-counter {
   position: absolute;
   top: 12px;
-  right: 12px;
+  left: 12px;
   background: rgba(0,0,0,0.6);
   color: #fff;
   font-size: 0.75rem;
@@ -327,19 +374,36 @@ main {
 
 .carousel-counter.visible { display: block; }
 
-/* Per-photo caption overlay at bottom of modal photo */
+/* Per-photo caption: frosted card on the photo, toggled by tapping it */
 .modal-photo-caption {
   position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  padding: 24px 16px 12px;
-  background: linear-gradient(to top, rgba(0,0,0,0.7), transparent);
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  width: fit-content;
+  max-width: calc(100% - 20px);
+  max-height: calc(100cqh - 20px);
+  overflow-y: auto;
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: rgba(0,0,0,0.5);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  backdrop-filter: blur(12px) saturate(1.4);
   color: #fff;
-  font-size: 0.85rem;
-  font-style: italic;
+  font-size: 0.9rem;
   line-height: 1.4;
-  z-index: 3;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(6px);
+  transition: opacity 0.2s, transform 0.2s, visibility 0.2s;
+}
+
+.show-captions .modal-photo-caption:not(:empty) {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
 }
 
 /* Post caption in modal details */
@@ -351,7 +415,8 @@ main {
 }
 
 .modal-details {
-  flex: 1 1 45%;
+  flex: none;
+  width: var(--details-w);
   padding: 24px;
   overflow-y: auto;
   display: flex;
@@ -672,25 +737,59 @@ h3 { font-size: 1.1rem; }
 
   .feed-card { border-radius: 0; border-left: none; border-right: none; margin-bottom: 8px; }
 
-  /* Modal: full screen on mobile */
-  .modal-overlay { padding: 0; }
+  .post-detail { padding: 0 12px; }
+  .post-detail h1 { font-size: 1.3rem; }
+}
+
+/* Modal on phones held upright: one full-screen sheet, text below the photos.
+   The sheet scrolls as a whole, so long text never shrinks the photos. */
+@media (max-width: 768px) and (orientation: portrait) {
+  .modal-overlay {
+    --pad: 0px;
+    --avail-w: 100vw;
+    /* leave room for the title to peek in below the photo */
+    --avail-h: calc(100vh - var(--dots-h) - 92px);
+    --avail-h: calc(100svh - var(--dots-h) - 92px);
+    --stage-w: 100vw;
+    --stage-h: max(min(var(--avail-h), 100vw / var(--r-min)), 200px);
+  }
 
   .modal-content {
     flex-direction: column;
-    max-height: 100vh;
-    border-radius: 0;
     width: 100%;
-    max-width: 100%;
+    height: 100%;
+    border-radius: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
-  .modal-photo { flex: none; max-height: 60vh; }
-  .modal-img { max-height: 60vh; }
-  .modal-details { padding: 16px; flex: 1; }
+  .modal-details {
+    flex: 1 0 auto;
+    width: 100%;
+    padding: 16px;
+    overflow: visible;
+  }
+}
 
-  .modal-close { top: 8px; right: 12px; }
+/* The close button sits over the content on phones, so give it a backdrop */
+@media (max-width: 768px) and (orientation: portrait), (max-height: 500px) and (orientation: landscape) {
+  .modal-close {
+    top: 8px;
+    right: 8px;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: rgba(0,0,0,0.5);
+    font-size: 1.4rem;
+    padding: 0;
+  }
+}
 
-  .post-detail { padding: 0 12px; }
-  .post-detail h1 { font-size: 1.3rem; }
+/* Phones held sideways: use the whole height */
+@media (max-height: 500px) and (orientation: landscape) {
+  .modal-overlay { --pad: 0px; }
+  .modal-content { border-radius: 0; }
+  .modal-details { padding: 16px 48px 16px 16px; }
 }
 
 @media (max-width: 480px) {

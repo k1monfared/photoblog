@@ -188,6 +188,8 @@ class EditorHandler(SimpleHTTPRequestHandler):
             if actual is None:
                 return {"error": f"photo index {photo_index} out of range"}
             data["photos"][actual]["caption"] = caption
+            # The edited text already includes the camera info
+            data["photos"][actual]["hide_exif"] = True
         else:
             data["caption"] = caption
 

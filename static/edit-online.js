@@ -192,6 +192,20 @@
       });
   }
 
+  // Text shown for a photo: caption plus camera info (matches photo_text in build.py)
+  function photoText(photo) {
+    var parts = photo.caption ? [photo.caption] : [];
+    var exif = photo.hide_exif ? {} : (photo.exif || {});
+    var info = [];
+    if (exif.camera) info.push('Camera: ' + exif.camera);
+    if (exif.lens) info.push('Lens: ' + exif.lens);
+    var settings = [exif.focal_length, exif.aperture, exif.shutter_speed].filter(Boolean);
+    if (exif.iso) settings.push('ISO ' + exif.iso);
+    if (settings.length) info.push('Settings: ' + settings.join(' | '));
+    if (info.length) parts.push(info.join('\n'));
+    return parts.join('\n\n');
+  }
+
   // --- Markdown Generator (matches Python generate_markdown_from_json) ---
 
   function generateMarkdown(post) {
@@ -214,11 +228,12 @@
         if (photo.caption.indexOf('\n') === -1 && photo.caption.length < 120) {
           lines.push('*' + photo.caption + '*');
         } else {
-          lines.push(photo.caption);
+          // Keep line breaks as typed (markdown needs two trailing spaces)
+          lines.push(photo.caption.split('\n').map(function (l) { return l.trimEnd(); }).join('  \n'));
         }
         lines.push('');
       }
-      var exif = photo.exif || {};
+      var exif = photo.hide_exif ? {} : (photo.exif || {});
       var parts = [];
       if (exif.camera) parts.push('**Camera:** ' + exif.camera);
       if (exif.lens) parts.push('**Lens:** ' + exif.lens);
@@ -330,6 +345,8 @@
             var actual = mapNonDeletedIndex(post.photos, ni);
             if (actual !== null) {
               post.photos[actual].caption = changes.photoCaptions[idxStr];
+              // The edited text already includes the camera info
+              post.photos[actual].hide_exif = true;
             }
           }
 
@@ -527,11 +544,7 @@
     for (var idxStr in changes.photoCaptions) {
       var idx = parseInt(idxStr);
       if (containers[idx]) {
-        var next = containers[idx].nextElementSibling;
-        if (next && (next.querySelector('em') || (!next.querySelector('img') && next.tagName === 'P'))) {
-          next.innerHTML = '<em>' + escapeHTML(changes.photoCaptions[idxStr]) + '</em>';
-          next.classList.add('caption-pending');
-        }
+        setPhotoCaptionInPage(containers[idx], changes.photoCaptions[idxStr]);
       }
     }
   }
@@ -562,9 +575,9 @@
       postCapEl.parentNode.insertBefore(editBtn, postCapEl.nextSibling);
     }
 
-    // Add edit button to photo caption in modal
-    var photoCaptionEl = modal.querySelector('#modal-photo-caption');
-    if (photoCaptionEl) {
+    // Add edit button for the current photo's caption in modal
+    var stageEl = modal.querySelector('.modal-stage');
+    if (stageEl) {
       var photoEditBtn = document.createElement('button');
       photoEditBtn.className = 'modal-edit-btn modal-photo-edit-btn';
       photoEditBtn.title = 'Edit photo caption';
@@ -580,31 +593,21 @@
           openCaptionEditor(currentModalSlug, currentIdx, currentText);
         }
       });
-      photoCaptionEl.appendChild(photoEditBtn);
+      stageEl.appendChild(photoEditBtn);
     }
 
     // Hook into modal open to track current slug and captions
-    var origOpenModal = window._origOpenModal;
-    // Observe the modal for when it opens
-    var observer = new MutationObserver(function (mutations) {
-      mutations.forEach(function (m) {
-        if (m.attributeName === 'class' && modal.classList.contains('open')) {
-          // Find which grid item opened the modal by checking active item
-          var items = document.querySelectorAll('.grid-item');
-          items.forEach(function (item) {
-            var imgSrc = modal.querySelector('.modal-img').getAttribute('src') || '';
-            try {
-              var itemImages = JSON.parse(item.dataset.images || '[]');
-              if (itemImages.indexOf(imgSrc) !== -1 || (itemImages.length > 0 && imgSrc.indexOf(itemImages[0]) !== -1)) {
-                currentModalSlug = item.dataset.slug || null;
-                try { currentModalCaptions = JSON.parse(item.dataset.captions || '[]'); } catch (e) { currentModalCaptions = []; }
-              }
-            } catch (e) {}
-          });
-        }
+    var observer = new MutationObserver(function () {
+      if (!modal.classList.contains('open')) return;
+      currentModalSlug = modal.dataset.slug || null;
+      currentModalCaptions = [];
+      document.querySelectorAll('.grid-item').forEach(function (item) {
+        if (item.dataset.slug !== currentModalSlug) return;
+        try { currentModalCaptions = JSON.parse(item.dataset.captions || '[]'); } catch (e) {}
       });
+      updateModalCaptionsFromPending();
     });
-    observer.observe(modal, { attributes: true });
+    observer.observe(modal, { attributes: true, attributeFilter: ['class'] });
   }
 
   function updateModalCaptionsFromPending() {
@@ -617,22 +620,18 @@
       var pendingPost = getPendingPostCaption(currentModalSlug);
       if (pendingPost !== null) {
         postCapEl.textContent = pendingPost;
-        postCapEl.parentNode.style.display = pendingPost ? '' : 'none';
+        postCapEl.style.display = pendingPost ? '' : 'none';
       }
     }
 
-    // Update photo caption (use the span inside the div)
-    var photoCaptionEl = modal.querySelector('#modal-photo-caption');
-    if (photoCaptionEl) {
-      var counterText = modal.querySelector('#carousel-counter').textContent || '1 / 1';
-      var currentIdx = parseInt(counterText.split('/')[0].trim()) - 1 || 0;
-      var pendingPhoto = getPendingPhotoCaption(currentModalSlug, currentIdx);
+    // Update photo captions
+    modal.querySelectorAll('.modal-photo-caption').forEach(function (capEl, idx) {
+      var pendingPhoto = getPendingPhotoCaption(currentModalSlug, idx);
       if (pendingPhoto !== null) {
-        var capSpan = photoCaptionEl.querySelector('.caption-text');
-        if (capSpan) capSpan.textContent = pendingPhoto;
-        photoCaptionEl.style.display = '';
+        capEl.textContent = pendingPhoto;
+        capEl.parentNode.classList.toggle('has-caption', !!pendingPhoto);
       }
-    }
+    });
   }
 
   // --- Editor Nav Controls ---
@@ -704,7 +703,7 @@
     ghFetchRaw('metadata/' + slug + '.json').then(function (post) {
       if (!post) return;
       var nonDeleted = (post.photos || []).filter(function (p) { return !p.deleted; });
-      photoCaptionsFromJson = nonDeleted.map(function (p) { return p.caption || ''; });
+      photoCaptionsFromJson = nonDeleted.map(photoText);
     }).catch(function () {}).then(function () {
       photos.forEach(function (container, i) {
         var btn = document.createElement('button');
@@ -744,13 +743,35 @@
     return caption;
   }
 
+  // Text paragraphs below a photo (caption and camera info), skipping edit buttons
+  function getCaptionEls(photoP) {
+    var els = [];
+    for (var el = photoP.nextElementSibling; el; el = el.nextElementSibling) {
+      if (el.tagName === 'BUTTON') continue;
+      if (el.tagName !== 'P' || el.querySelector('img')) break;
+      els.push(el);
+    }
+    return els;
+  }
+
   function getPhotoCaption(photoP) {
-    var next = photoP.nextElementSibling;
-    if (!next) return '';
-    if (next.tagName === 'P' && next.querySelector('em')) return next.querySelector('em').textContent;
-    if (next.tagName === 'EM') return next.textContent;
-    if (next.tagName === 'P' && !next.querySelector('img')) return next.textContent;
-    return '';
+    return getCaptionEls(photoP).map(function (el) { return el.textContent; }).join('\n\n');
+  }
+
+  // Show an edited, not yet saved caption below its photo
+  function setPhotoCaptionInPage(photoP, text) {
+    var els = getCaptionEls(photoP);
+    var p = els.shift();
+    els.forEach(function (el) { el.remove(); });
+    if (!p) {
+      p = document.createElement('p');
+      var after = photoP.nextElementSibling;
+      if (after && after.tagName === 'BUTTON') photoP = after;
+      photoP.parentNode.insertBefore(p, photoP.nextSibling);
+    }
+    p.textContent = text;
+    p.style.whiteSpace = 'pre-line';
+    p.classList.add('caption-pending');
   }
 
   function openCaptionEditor(slug, photoIndex, currentText) {
@@ -782,18 +803,16 @@
 
     overlay.querySelector('#caption-save').addEventListener('click', function () {
       var newCaption = overlay.querySelector('#caption-textarea').value;
-      addPendingChange(slug, null, newCaption, photoIndex);
       overlay.remove();
+      if (newCaption === displayText) return;
+      addPendingChange(slug, null, newCaption, photoIndex);
 
       // Optimistic DOM update
       if (photoIndex !== null && photoIndex !== undefined) {
         // Update photo caption in DOM if on post page
         var containers = getPhotoContainers();
         if (containers[photoIndex]) {
-          var next = containers[photoIndex].nextElementSibling;
-          if (next && (next.querySelector('em') || (!next.querySelector('img') && next.tagName === 'P'))) {
-            next.innerHTML = newCaption ? '<em>' + escapeHTML(newCaption) + '</em>' : '';
-          }
+          setPhotoCaptionInPage(containers[photoIndex], newCaption);
         }
       } else {
         // Update post caption in DOM

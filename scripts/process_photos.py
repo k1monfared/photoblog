@@ -172,7 +172,7 @@ def generate_markdown_from_json(json_path):
         web = photo.get("web", "")
         alt = photo.get("alt", title)
         caption = photo.get("caption", "")
-        exif = photo.get("exif", {})
+        exif = {} if photo.get("hide_exif") else photo.get("exif", {})
 
         lines.append(f"![{alt}]({web})")
         lines.append("")
@@ -182,7 +182,8 @@ def generate_markdown_from_json(json_path):
             if "\n" not in caption and len(caption) < 120:
                 lines.append(f"*{caption}*")
             else:
-                lines.append(caption)
+                # Keep line breaks as typed (markdown needs two trailing spaces)
+                lines.append("  \n".join(l.rstrip() for l in caption.split("\n")))
             lines.append("")
 
         # EXIF info

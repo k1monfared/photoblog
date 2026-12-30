@@ -98,6 +98,43 @@ def generate_grid_image(src_path, thumb_path, manifest, short_side=GRID_SHORT_SI
         return False
 
 
+def image_ratio(rel_path):
+    """Return displayed width/height of an image (honouring EXIF rotation), or 1 if unknown."""
+    if not HAS_PIL:
+        return 1
+    try:
+        with Image.open(BLOG_DIR / rel_path) as img:
+            w, h = img.size
+            if img.getexif().get(0x0112, 1) >= 5:  # rotated by 90 degrees
+                w, h = h, w
+        return round(w / h, 4)
+    except Exception:
+        return 1
+
+
+def photo_text(photo):
+    """Text shown for a photo: its caption followed by its camera info.
+
+    Editing a photo's text in an editor stores all of it as the caption and
+    sets hide_exif, so the camera info is not repeated.
+    """
+    parts = [photo["caption"]] if photo.get("caption") else []
+    exif = {} if photo.get("hide_exif") else photo.get("exif") or {}
+    info = []
+    if exif.get("camera"):
+        info.append(f"Camera: {exif['camera']}")
+    if exif.get("lens"):
+        info.append(f"Lens: {exif['lens']}")
+    settings = [exif[k] for k in ("focal_length", "aperture", "shutter_speed") if exif.get(k)]
+    if exif.get("iso"):
+        settings.append(f"ISO {exif['iso']}")
+    if settings:
+        info.append("Settings: " + " | ".join(settings))
+    if info:
+        parts.append("\n".join(info))
+    return "\n\n".join(parts)
+
+
 def parse_frontmatter(text):
     """Parse optional key: value frontmatter delimited by ---. Returns (meta, body)."""
     meta = {}
@@ -350,7 +387,7 @@ def build(local=False, force=False):
                 post_caption = meta_data.get("caption", "")
                 for photo in meta_data.get("photos", []):
                     if not photo.get("deleted"):
-                        photo_captions.append(photo.get("caption", ""))
+                        photo_captions.append(photo_text(photo))
             except (json.JSONDecodeError, OSError):
                 pass
         posts.append((f.name, date, slug, url_slug, deleted, meta_slug, photo_captions, post_caption))
@@ -724,6 +761,7 @@ def build(local=False, force=False):
             chips_html = make_tag_chips(p["tags"])
             post_imgs = p.get("post_images", [])
             images_json = html.escape(json.dumps(post_imgs))
+            ratios_json = json.dumps([image_ratio(img) for img in post_imgs])
             captions_json = html.escape(json.dumps(p.get("photo_captions", [])))
             post_caption_esc = html.escape(p.get("post_caption", ""))
             multi_icon = '<span class="grid-multi-icon" aria-label="Multiple images"><svg width="16" height="16" viewBox="0 0 24 24" fill="#fff"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z"/></svg></span>' if len(post_imgs) > 1 else ''
@@ -738,6 +776,7 @@ def build(local=False, force=False):
                 f' data-date="{p["date_str"]}"'
                 f' data-excerpt="{excerpt}"'
                 f' data-images="{images_json}"'
+                f' data-ratios="{ratios_json}"'
                 f' data-captions="{captions_json}"'
                 f' data-post-caption="{post_caption_esc}"'
                 f' data-tags="{html.escape(chips_html)}">\n'

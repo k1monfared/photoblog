@@ -3,11 +3,10 @@
   var modal = document.getElementById('post-modal');
   if (!modal) return;
 
-  var modalImg = modal.querySelector('.modal-img');
+  var track = modal.querySelector('#modal-track');
   var modalTitle = modal.querySelector('.modal-title');
   var modalDate = modal.querySelector('.modal-date');
   var modalPostCaption = modal.querySelector('#modal-post-caption');
-  var modalPhotoCaption = modal.querySelector('#modal-photo-caption');
   var modalTags = modal.querySelector('.modal-tags');
   var modalLink = modal.querySelector('.modal-link');
   var modalClose = modal.querySelector('.modal-close');
@@ -16,57 +15,80 @@
   var dotsContainer = modal.querySelector('#carousel-dots');
   var counter = modal.querySelector('#carousel-counter');
 
+  var MAX_DOTS = 20;  // beyond this the counter alone is clearer
   var images = [];
-  var captions = [];
   var currentIdx = 0;
+  var targetIdx = null;  // set while a button/key-driven slide is animating
+
+  // Exact (possibly fractional) width; clientWidth is rounded and would drift
+  function slideWidth() { return track.getBoundingClientRect().width; }
+
+  function parseList(json) {
+    try { return JSON.parse(json || '[]'); } catch (e) { return []; }
+  }
+
+  // Load a photo and its neighbours, so the next slide is ready
+  function loadAround(idx) {
+    for (var i = idx - 1; i <= idx + 1; i++) {
+      var img = track.children[i] && track.children[i].querySelector('.modal-img');
+      if (img && !img.getAttribute('src')) img.src = images[i];
+    }
+  }
 
   function updateCarousel() {
-    if (images.length === 0) return;
-    modalImg.src = images[currentIdx];
-    // Update dots
-    var dots = dotsContainer.querySelectorAll('.carousel-dot');
-    dots.forEach(function (d, i) {
+    loadAround(currentIdx);
+    dotsContainer.querySelectorAll('.carousel-dot').forEach(function (d, i) {
       d.classList.toggle('active', i === currentIdx);
     });
-    // Update counter
     counter.textContent = (currentIdx + 1) + ' / ' + images.length;
-    // Show/hide prev/next
     prevBtn.classList.toggle('visible', currentIdx > 0);
     nextBtn.classList.toggle('visible', currentIdx < images.length - 1);
-    // Update per-photo caption (use child span to preserve edit buttons)
-    var cap = captions[currentIdx] || '';
-    var captionSpan = modalPhotoCaption.querySelector('.caption-text');
-    if (captionSpan) {
-      captionSpan.textContent = cap;
-    } else {
-      modalPhotoCaption.textContent = cap;
-    }
-    // In edit mode, always show the caption area (for the edit button)
-    var inEditMode = document.body.classList.contains('edit-mode');
-    modalPhotoCaption.style.display = (cap || inEditMode) ? '' : 'none';
+  }
+
+  function goTo(idx) {
+    if (idx < 0 || idx >= images.length || idx === currentIdx) return;
+    currentIdx = targetIdx = idx;
+    updateCarousel();
+    var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    track.scrollTo({ left: idx * slideWidth(), behavior: reduced ? 'auto' : 'smooth' });
+  }
+
+  function buildSlide(ratio, caption) {
+    var slide = document.createElement('figure');
+    slide.className = 'modal-slide';
+    var inner = document.createElement('div');
+    inner.className = 'modal-slide-inner';
+    inner.style.setProperty('--r', ratio);
+    var img = document.createElement('img');
+    img.className = 'modal-img';
+    img.alt = modalTitle.textContent;
+    img.draggable = false;
+    var cap = document.createElement('figcaption');
+    cap.className = 'modal-photo-caption';
+    cap.dir = 'auto';
+    cap.textContent = caption;
+    inner.classList.toggle('has-caption', !!caption);
+    // Tap toggles captions for the whole viewer, so the state carries across photos
+    inner.addEventListener('click', function () {
+      if (cap.textContent) modal.classList.toggle('show-captions');
+    });
+    inner.appendChild(img);
+    inner.appendChild(cap);
+    slide.appendChild(inner);
+    return slide;
   }
 
   function openModal(item) {
-    // Parse images from data attribute
-    try {
-      images = JSON.parse(item.dataset.images || '[]');
-    } catch (e) {
-      images = [];
-    }
+    images = parseList(item.dataset.images);
     if (images.length === 0) {
-      var img = item.querySelector('img');
-      images = img && img.dataset.src ? [img.dataset.src] : (img ? [img.src] : []);
+      var thumb = item.querySelector('img');
+      images = thumb ? [thumb.dataset.src || thumb.src] : [];
     }
+    var captions = parseList(item.dataset.captions);
+    var ratios = parseList(item.dataset.ratios);
+    ratios = images.map(function (_, i) { return ratios[i] || 1; });
 
-    // Parse per-photo captions
-    try {
-      captions = JSON.parse(item.dataset.captions || '[]');
-    } catch (e) {
-      captions = [];
-    }
-
-    currentIdx = 0;
-
+    modal.dataset.slug = item.dataset.slug || '';
     modalTitle.textContent = item.dataset.title || '';
     modalDate.textContent = item.dataset.date || '';
     // Post caption (persistent across all photos)
@@ -76,26 +98,36 @@
     modalTags.innerHTML = item.dataset.tags || '';
     modalLink.href = item.dataset.url || '';
 
-    // Build dots
+    // Fix the stage size for this post (see .modal-overlay in style.css)
+    modal.style.setProperty('--r-min', Math.min.apply(null, ratios));
+    modal.style.setProperty('--r-max', Math.max.apply(null, ratios));
+
+    track.innerHTML = '';
+    images.forEach(function (_, i) {
+      track.appendChild(buildSlide(ratios[i], captions[i] || ''));
+    });
+
+    var multi = images.length > 1;
+    var showDots = multi && images.length <= MAX_DOTS;
     dotsContainer.innerHTML = '';
-    if (images.length > 1) {
+    if (showDots) {
       images.forEach(function (_, i) {
         var dot = document.createElement('button');
-        dot.className = 'carousel-dot' + (i === 0 ? ' active' : '');
+        dot.className = 'carousel-dot';
         dot.setAttribute('aria-label', 'Image ' + (i + 1));
-        dot.addEventListener('click', function () {
-          currentIdx = i;
-          updateCarousel();
-        });
+        dot.addEventListener('click', function () { goTo(i); });
         dotsContainer.appendChild(dot);
       });
-      dotsContainer.classList.add('visible');
-      counter.classList.add('visible');
-    } else {
-      dotsContainer.classList.remove('visible');
-      counter.classList.remove('visible');
     }
+    modal.classList.toggle('multi', showDots);
+    dotsContainer.classList.toggle('visible', showDots);
+    counter.classList.toggle('visible', multi);
 
+    currentIdx = 0;
+    targetIdx = null;
+    track.scrollLeft = 0;
+    modal.querySelector('.modal-content').scrollTop = 0;
+    modal.querySelector('.modal-details').scrollTop = 0;
     updateCarousel();
     modal.classList.add('open');
     document.body.style.overflow = 'hidden';
@@ -106,10 +138,6 @@
     if (!modal.classList.contains('open')) return;
     modal.classList.remove('open');
     document.body.style.overflow = '';
-    prevBtn.classList.remove('visible');
-    nextBtn.classList.remove('visible');
-    dotsContainer.classList.remove('visible');
-    counter.classList.remove('visible');
   }
 
   // Click grid items to open modal
@@ -118,14 +146,34 @@
   });
 
   // Carousel navigation
-  prevBtn.addEventListener('click', function (e) {
-    e.stopPropagation();
-    if (currentIdx > 0) { currentIdx--; updateCarousel(); }
+  prevBtn.addEventListener('click', function () { goTo(currentIdx - 1); });
+  nextBtn.addEventListener('click', function () { goTo(currentIdx + 1); });
+
+  // Follow swipes and trackpad scrolling
+  track.addEventListener('scroll', function () {
+    if (!slideWidth() || !images.length) return;
+    var idx = Math.round(track.scrollLeft / slideWidth());
+    if (targetIdx !== null) {
+      if (Math.abs(track.scrollLeft - targetIdx * slideWidth()) < 2) targetIdx = null;
+      return;
+    }
+    if (idx !== currentIdx && idx >= 0 && idx < images.length) {
+      currentIdx = idx;
+      updateCarousel();
+    }
+  }, { passive: true });
+
+  // The user taking over cancels a button-driven slide
+  ['touchstart', 'wheel'].forEach(function (type) {
+    track.addEventListener(type, function () { targetIdx = null; }, { passive: true });
   });
 
-  nextBtn.addEventListener('click', function (e) {
-    e.stopPropagation();
-    if (currentIdx < images.length - 1) { currentIdx++; updateCarousel(); }
+  // Keep the current photo in place when the window is resized or rotated
+  window.addEventListener('resize', function () {
+    if (!modal.classList.contains('open')) return;
+    targetIdx = currentIdx;
+    track.scrollTo({ left: currentIdx * slideWidth(), behavior: 'auto' });
+    requestAnimationFrame(function () { targetIdx = null; });
   });
 
   // Close modal
@@ -140,33 +188,10 @@
       closeModal();
     }
     if (!modal.classList.contains('open')) return;
-    if (e.key === 'ArrowLeft' && currentIdx > 0) {
-      currentIdx--;
-      updateCarousel();
-    }
-    if (e.key === 'ArrowRight' && currentIdx < images.length - 1) {
-      currentIdx++;
-      updateCarousel();
-    }
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+    if (e.key === 'ArrowLeft') { e.preventDefault(); goTo(currentIdx - 1); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); goTo(currentIdx + 1); }
   });
-
-  // Touch swipe in modal for carousel
-  var startX = null, startT = null;
-  modal.addEventListener('touchstart', function (e) {
-    if (e.touches.length !== 1 || images.length <= 1) return;
-    startX = e.touches[0].clientX;
-    startT = Date.now();
-  }, { passive: true });
-
-  modal.addEventListener('touchend', function (e) {
-    if (startX == null) return;
-    var dx = e.changedTouches[0].clientX - startX;
-    var dt = Date.now() - startT;
-    startX = null;
-    if (dt > 600 || Math.abs(dx) < 50) return;
-    if (dx < 0 && currentIdx < images.length - 1) { currentIdx++; updateCarousel(); }
-    if (dx > 0 && currentIdx > 0) { currentIdx--; updateCarousel(); }
-  }, { passive: true });
 
   // Back button closes modal
   window.addEventListener('popstate', function (e) {

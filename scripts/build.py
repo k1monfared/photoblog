@@ -182,6 +182,9 @@ def extract_excerpt(text, max_len=200):
     clean = re.sub(r"<[^>]+>", "", clean)
     for para in clean.split("\n\n"):
         para = para.strip()
+        # Camera info belongs to a photo and is shown as its caption
+        if re.match(r"(Camera|Lens|Settings):", para):
+            continue
         if para and not para.startswith("[") and len(para) > 20:
             if len(para) > max_len:
                 return para[:max_len].rsplit(" ", 1)[0] + "..."

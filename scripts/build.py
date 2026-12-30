@@ -748,6 +748,8 @@ def build(local=False, force=False):
         )
         return f'<span class="tag-chips">{chips}</span>'
 
+    MULTI_ICON = '<span class="multi-icon" aria-label="Multiple images"><svg width="16" height="16" viewBox="0 0 24 24" fill="#fff"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z"/></svg></span>'
+
     def make_grid_items(post_list, page_size=None):
         """Generate grid items for Instagram-style grid view."""
         items = []
@@ -759,12 +761,12 @@ def build(local=False, force=False):
             date_ym = p["date"].strftime("%Y-%m")
             excerpt = html.escape(p["excerpt"]) if p["excerpt"] else ""
             chips_html = make_tag_chips(p["tags"])
-            post_imgs = p.get("post_images", [])
+            post_imgs = p.get("post_images", []) or [photo]
             images_json = html.escape(json.dumps(post_imgs))
             ratios_json = json.dumps([image_ratio(img) for img in post_imgs])
             captions_json = html.escape(json.dumps(p.get("photo_captions", [])))
             post_caption_esc = html.escape(p.get("post_caption", ""))
-            multi_icon = '<span class="grid-multi-icon" aria-label="Multiple images"><svg width="16" height="16" viewBox="0 0 24 24" fill="#fff"><path d="M4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm16-4H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z"/></svg></span>' if len(post_imgs) > 1 else ''
+            multi_icon = MULTI_ICON if len(post_imgs) > 1 else ''
             deleted_cls = " deleted" if p.get("deleted") else ""
             deleted_badge = '<span class="deleted-badge">Deleted</span>' if p.get("deleted") else ''
             items.append(
@@ -797,7 +799,25 @@ def build(local=False, force=False):
             excerpt_html = f'<p class="feed-excerpt">{html.escape(p["excerpt"])}</p>' if p["excerpt"] else ""
             chips_html = make_tag_chips(p["tags"])
             photo = p.get("photo", "") or p.get("thumbnail", "")
-            photo_html = f'<img class="feed-photo" src="{html.escape(photo)}" alt="{html.escape(p["title"])}" loading="lazy">' if photo else ""
+            photo_html = ""
+            if photo:
+                post_imgs = p.get("post_images", []) or [photo]
+                ratios = [image_ratio(img) for img in post_imgs]
+                photo_html = (
+                    f'    <div class="feed-carousel" style="--r-min: {min(ratios)}"'
+                    f' data-images="{html.escape(json.dumps(post_imgs))}"'
+                    f' data-ratios="{json.dumps(ratios)}"'
+                    f' data-captions="{html.escape(json.dumps(p.get("photo_captions", [])))}">\n'
+                    f'      <div class="carousel-stage">\n'
+                    f'        <div class="carousel-track"></div>\n'
+                    f'        <button class="carousel-prev" aria-label="Previous image">&#8249;</button>\n'
+                    f'        <button class="carousel-next" aria-label="Next image">&#8250;</button>\n'
+                    f'        <span class="carousel-counter"></span>\n'
+                    f'        {MULTI_ICON if len(post_imgs) > 1 else ""}\n'
+                    f'      </div>\n'
+                    f'      <div class="carousel-dots"></div>\n'
+                    f'    </div>\n'
+                )
             hidden = ' hidden' if page_size and i >= page_size else ''
             date_y = p["date"].strftime("%Y")
             date_ym = p["date"].strftime("%Y-%m")
@@ -806,9 +826,7 @@ def build(local=False, force=False):
                 f'  <article class="feed-card{deleted_cls}{" hidden" if page_size and i >= page_size else ""}"'
                 f' data-year="date-{date_y}" data-month="date-{date_ym}"'
                 f' data-slug="{p["slug"]}">\n'
-                f'    <a href="{p["url_slug"]}/" class="feed-card-link">\n'
-                f'      {photo_html}\n'
-                f'    </a>\n'
+                f'{photo_html}'
                 f'    <div class="feed-card-body">\n'
                 f'      <a href="{p["url_slug"]}/" class="feed-card-title">{html.escape(p["title"])}</a>\n'
                 f'      <span class="feed-card-date">{p["date_str"]}</span>\n'

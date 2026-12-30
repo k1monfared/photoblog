@@ -57,7 +57,7 @@
     // Null out src for images far off-screen (>3 viewports away)
     // Restore src when they come back near viewport (within 2 viewports)
     if ('IntersectionObserver' in window) {
-      var allImages = document.querySelectorAll('.grid-item img, .feed-card .feed-photo');
+      var allImages = document.querySelectorAll('.grid-item img');
 
       // Store original src in data attribute
       allImages.forEach(function (img) {

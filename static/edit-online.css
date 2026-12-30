@@ -83,7 +83,7 @@
 }
 
 /* In edit mode, always show photo captions, clear of the edit button */
-.edit-mode .modal-photo-caption:not(:empty) {
+.edit-mode #post-modal .photo-caption:not(:empty) {
   opacity: 1;
   visibility: visible;
   transform: none;

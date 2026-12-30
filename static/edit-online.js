@@ -576,7 +576,7 @@
     }
 
     // Add edit button for the current photo's caption in modal
-    var stageEl = modal.querySelector('.modal-stage');
+    var stageEl = modal.querySelector('.carousel-stage');
     if (stageEl) {
       var photoEditBtn = document.createElement('button');
       photoEditBtn.className = 'modal-edit-btn modal-photo-edit-btn';
@@ -625,7 +625,7 @@
     }
 
     // Update photo captions
-    modal.querySelectorAll('.modal-photo-caption').forEach(function (capEl, idx) {
+    modal.querySelectorAll('.photo-caption').forEach(function (capEl, idx) {
       var pendingPhoto = getPendingPhotoCaption(currentModalSlug, idx);
       if (pendingPhoto !== null) {
         capEl.textContent = pendingPhoto;
@@ -1454,7 +1454,9 @@
       dialogOpen = true;
       history.pushState({ modal: 'editor-dialog' }, '');
     } else if (!hasDialog && dialogOpen) {
+      // Closed with a button: drop the dialog's history entry too
       dialogOpen = false;
+      if (history.state && history.state.modal === 'editor-dialog') history.back();
     }
   });
   bodyObserver.observe(document.body, { childList: true });

@@ -177,6 +177,10 @@ The editor is a Python HTTP server that serves the built site and injects `edito
 
 After each mutation, the server updates metadata JSON, regenerates markdown, and runs an incremental build.
 
+## Phone app
+
+`app/` holds a phone app for posting and editing, with a small server meant for a NAS. Edits show at once and are published to GitHub as one commit after a quiet minute. See [app/README.md](app/README.md).
+
 ## Scripts
 
 | Script | Purpose |

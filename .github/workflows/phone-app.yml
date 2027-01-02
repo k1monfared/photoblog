@@ -1,0 +1,119 @@
+name: Phone app (Android APK)
+
+on:
+  push:
+    paths:
+      - 'app/web/**'
+      - 'app/android/**'
+      - '.github/workflows/phone-app.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (app folder only)
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            app
+            .github
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+
+      - name: Signing key (if the repository has one)
+        env:
+          KEYSTORE_B64: ${{ secrets.APK_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/photoblog.keystore"
+            echo "APK_KEYSTORE_FILE=$RUNNER_TEMP/photoblog.keystore" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build the APK
+        env:
+          APK_KEYSTORE_PASSWORD: ${{ secrets.APK_KEYSTORE_PASSWORD }}
+        run: gradle -p app/android assembleRelease --no-daemon
+
+      - name: Check the APK (signature and package details)
+        run: |
+          cp app/android/app/build/outputs/apk/release/app-release.apk photoblog.apk
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          mkdir -p reports
+          { "$BT/apksigner" verify -v --print-certs photoblog.apk; echo; "$BT/aapt2" dump badging photoblog.apk; } > reports/apk-check.txt 2>&1
+          cat reports/apk-check.txt
+          echo "APK size: $(du -h photoblog.apk | cut -f1)" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: photoblog-apk
+          path: |
+            photoblog.apk
+            reports/
+          retention-days: 30
+
+  emulator:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: app/android
+      - uses: actions/download-artifact@v4
+        with:
+          name: photoblog-apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install and open it on Android 14
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: bash app/android/ci-emulator-check.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-reports
+          path: reports/
+
+  # The latest APK and its checks also go on their own branch (one commit), so
+  # they can be fetched with plain git from anywhere, not only from this page.
+  publish:
+    needs: [apk, emulator]
+    if: always() && needs.apk.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dl
+      - name: Put the APK on the apk-builds branch
+        run: |
+          mkdir out
+          cp dl/photoblog-apk/photoblog.apk out/
+          cp -r dl/photoblog-apk/reports out/reports
+          [ -d dl/emulator-reports ] && cp -r dl/emulator-reports/. out/reports/ || true
+          cd out
+          git init -q -b apk-builds
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Photoblog APK built from ${GITHUB_REF_NAME} ${GITHUB_SHA::7} (emulator: ${{ needs.emulator.result }})"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" apk-builds

@@ -1,0 +1,10 @@
+== adb install
+Performing Streamed Install
+Success
+exit code: 0
+
+== installed package
+    versionCode=1 minSdk=26 targetSdk=34
+    versionName=0.1.0
+    installerPackageName=null
+      firstInstallTime=2027-01-02 05:40:17

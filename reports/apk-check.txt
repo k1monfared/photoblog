@@ -1,0 +1,40 @@
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v3.2 scheme (APK Signature Scheme v3.2): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+V3.0 Signer: certificate DN: C=US, O=Android, CN=Android Debug
+V3.0 Signer: certificate SHA-256 digest: a3e59573c65e09354a1e31f987b0910476a264465f34f356d55c4ac6e848570e
+V3.0 Signer: certificate SHA-1 digest: c2ddff320df819afb39f4047d392d3ca161fbd32
+V3.0 Signer: certificate MD5 digest: 134d91d64e061b1fde538aa4113ae9d4
+V3.0 Signer: key algorithm: RSA
+V3.0 Signer: key size (bits): 2048
+V3.0 Signer: public key SHA-256 digest: 39b346226ae33799ae9b01cb2dd3328345403d92e8a54ba8c8b405426f846a85
+V3.0 Signer: public key SHA-1 digest: 0a10f89702ac60ea0e2cc6875933732c4490a2fc
+V3.0 Signer: public key MD5 digest: 58e53143ba142e745f11300d5f2f51fa
+
+package: name='com.k1monfared.photoblog' versionCode='1' versionName='0.1.0' platformBuildVersionName='15' platformBuildVersionCode='35' compileSdkVersion='35' compileSdkVersionCodename='15'
+minSdkVersion:'26'
+targetSdkVersion:'34'
+uses-permission: name='android.permission.INTERNET'
+uses-permission: name='android.permission.ACCESS_NETWORK_STATE'
+uses-permission: name='android.permission.RECEIVE_BOOT_COMPLETED'
+application-label:'Photoblog'
+application-icon-160:'res/RJ.png'
+application-icon-480:'res/RJ.png'
+application-icon-640:'res/o-.png'
+application: label='Photoblog' icon='res/RJ.png'
+launchable-activity: name='com.k1monfared.photoblog.MainActivity'  label='' icon=''
+feature-group: label=''
+  uses-feature: name='android.hardware.faketouch'
+  uses-implied-feature: name='android.hardware.faketouch' reason='default feature for all apps'
+main
+other-services
+supports-screens: 'small' 'normal' 'large' 'xlarge'
+supports-any-density: 'true'
+locales: '--_--'
+densities: '160' '480' '640'

@@ -1,0 +1,7 @@
+Starting: Intent { cmp=com.k1monfared.photoblog/.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: com.k1monfared.photoblog/.MainActivity
+TotalTime: 4339
+WaitTime: 4347
+Complete
